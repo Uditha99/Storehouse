@@ -1,0 +1,2719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Storehouse &amp; 3-Lorry Distribution System</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js loaded BEFORE application script for reliable chart rendering -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans Sinhala -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Sinhala:wght@400;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans Sinhala', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans Sinhala', sans-serif;
+      background-color: #f1f5f9;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* Hide number input spinners for crisp numeric entry */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container (replaces alert()) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Header (Scrolls naturally with the page) -->
+  <header class="bg-slate-900 text-white shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center justify-between py-3 gap-3">
+        <!-- Brand & Title -->
+        <div class="flex items-center gap-3">
+          <div class="bg-emerald-500 p-2.5 rounded-xl shadow-inner flex items-center justify-center">
+            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 00-3.213-9.193 2.056 2.056 0 00-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 00-10.026 0 1.106 1.106 0 00-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">Storehouse &amp; Fleet Stock Manager</h1>
+            <p class="text-xs text-slate-400">Kurunegala &bull; Ibbagamuwa &bull; Mawathagama</p>
+          </div>
+        </div>
+
+        <!-- Right Status & Google Sheets Sync Button -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <button type="button" onclick="switchTab('dashboard')" id="header-warning-pill" class="hidden items-center gap-1.5 bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-semibold px-3 py-1.5 rounded-full shadow transition cursor-pointer">
+            <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+            <span id="header-warning-count">0 Low Stock</span>
+          </button>
+
+          <button type="button" onclick="switchTab('sheets')" class="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-medium px-3 py-2 rounded-xl transition cursor-pointer">
+            <span id="sync-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <span id="sync-status-text" class="hidden sm:inline">Google Sheets: Local Mode</span>
+            <span class="sm:hidden">Sheets</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex overflow-x-auto gap-1.5 pb-2.5 pt-1 text-xs sm:text-sm font-medium">
+        <button type="button" data-tab="dashboard" onclick="switchTab('dashboard')" class="nav-btn whitespace-nowrap px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+          <span>📊</span> Dashboard &amp; Alerts
+        </button>
+        <button type="button" data-tab="company-in" onclick="switchTab('company-in')" class="nav-btn whitespace-nowrap px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+          <span>🏭</span> Company In (Load Store)
+        </button>
+        <button type="button" data-tab="lorry-load" onclick="switchTab('lorry-load')" class="nav-btn whitespace-nowrap px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+          <span>🚚</span> Lorry Loading (3 Lorries)
+        </button>
+        <button type="button" data-tab="lorry-unload" onclick="switchTab('lorry-unload')" class="nav-btn whitespace-nowrap px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+          <span>📋</span> Lorry Unloading &amp; Sales
+        </button>
+        <button type="button" data-tab="store-unload" onclick="switchTab('store-unload')" class="nav-btn whitespace-nowrap px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+          <span>📤</span> Store Unloading
+        </button>
+        <button type="button" data-tab="items-manager" onclick="switchTab('items-manager')" class="nav-btn whitespace-nowrap px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+          <span>📦</span> Items &amp; Varieties
+        </button>
+        <button type="button" data-tab="history" onclick="switchTab('history')" class="nav-btn whitespace-nowrap px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+          <span>🗂️</span> Logs
+        </button>
+        <button type="button" data-tab="sheets" onclick="switchTab('sheets')" class="nav-btn whitespace-nowrap px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+          <span>📗</span> Google Sheet Setup
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: DASHBOARD & 20% LOW STOCK WARNINGS                           -->
+    <!-- =================================================================== -->
+    <section id="tab-dashboard" class="tab-panel space-y-6">
+
+      <!-- 20% Low Stock Warning Alert Banner -->
+      <div id="low-stock-banner" class="hidden bg-rose-50 border-l-4 border-rose-600 rounded-2xl p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+          <div class="flex items-start sm:items-center gap-3">
+            <div class="bg-rose-100 text-rose-600 p-2.5 rounded-xl shrink-0">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-base sm:text-lg font-bold text-rose-900">
+                Low Stock Warning — Storehouse Items Below 20%
+              </h2>
+              <p class="text-xs sm:text-sm text-rose-700">
+                Storehouse එකේ 20% ට වඩා අඩු වී ඇති භාණ්ඩ (Company එකෙන් නැවත ඇණවුම් කළ යුතුයි)
+              </p>
+            </div>
+          </div>
+          <button type="button" onclick="switchTab('company-in')" class="self-start sm:self-center bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl shadow transition cursor-pointer">
+            + Restock From Company
+          </button>
+        </div>
+
+        <!-- Low Stock Items Cards -->
+        <div id="low-stock-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3"></div>
+      </div>
+
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Storehouse Stock</span>
+            <span class="bg-emerald-100 text-emerald-700 text-xs font-bold px-2.5 py-1 rounded-lg">In Store</span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="kpi-store-stock" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</span>
+            <span id="kpi-store-variety-count" class="text-xs text-slate-500">units across 45 varieties</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">දැනට ගබඩාවේ ඇති මුළු ප්‍රමාණය</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Lorry Loads</span>
+            <span class="bg-blue-100 text-blue-700 text-xs font-bold px-2.5 py-1 rounded-lg">On Route</span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="kpi-active-lorry" class="text-2xl sm:text-3xl font-extrabold text-blue-600">0</span>
+            <span class="text-xs text-slate-500">units in 3 lorries</span>
+          </div>
+          <p id="kpi-lorry-breakdown" class="text-xs text-slate-500 mt-1 truncate">Kuru: 0 | Ibba: 0 | Mawa: 0</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Recorded Sales</span>
+            <span class="bg-indigo-100 text-indigo-700 text-xs font-bold px-2.5 py-1 rounded-lg">Sold</span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="kpi-total-sales" class="text-2xl sm:text-3xl font-extrabold text-indigo-600">0</span>
+            <span class="text-xs text-slate-500">units sold</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">Lorry 3 මගින් විකුණූ මුළු ප්‍රමාණය</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Net Lorry Variance</span>
+            <span id="kpi-variance-badge" class="bg-slate-100 text-slate-700 text-xs font-bold px-2.5 py-1 rounded-lg">Balanced</span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="kpi-net-variance" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</span>
+            <span class="text-xs text-slate-500">shortage / excess</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-1">Sales සමඟ බඩු අඩු (-) / වැඩි (+) වෙනස</p>
+        </div>
+      </div>
+
+      <!-- 3-Lorry Status Quick Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div id="lorry-card-Kurunegala" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between"></div>
+        <div id="lorry-card-Ibbagamuwa" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between"></div>
+        <div id="lorry-card-Mawathagama" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between"></div>
+      </div>
+
+      <!-- Charts Section -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Chart 1: Storehouse Stock vs 20% Warning Threshold -->
+        <div class="lg:col-span-2 bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Storehouse Stock vs. 20% Warning Threshold</h3>
+              <p class="text-xs text-slate-500">Red bars indicate varieties at or below 20% reorder threshold</p>
+            </div>
+            <select id="chart-category-filter" onchange="renderCharts()" class="bg-slate-50 border border-slate-300 text-slate-700 text-xs sm:text-sm rounded-xl px-3 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="ALL">All Item Groups</option>
+            </select>
+          </div>
+          <div class="relative h-72 sm:h-80 w-full">
+            <canvas id="storeStockChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Lorry Performance (Loaded vs Sold vs Unloaded) -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80 flex flex-col justify-between">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">3-Lorry Performance</h3>
+            <p class="text-xs text-slate-500 mb-4">Loaded vs. Sold vs. Unloaded (Returned)</p>
+          </div>
+          <div class="relative h-64 sm:h-72 w-full">
+            <canvas id="lorryPerformanceChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart 3: Item-wise Variance Breakdown -->
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200/80">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Item-Wise Lorry Variance (Shortage vs. Excess)</h3>
+            <p class="text-xs text-slate-500">Negative (-) = බඩු අඩුයි (Shortage) &bull; Positive (+) = බඩු වැඩියි (Excess)</p>
+          </div>
+          <select id="variance-lorry-filter" onchange="renderCharts()" class="bg-slate-50 border border-slate-300 text-slate-700 text-xs sm:text-sm rounded-xl px-3 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="ALL">All 3 Lorries Combined</option>
+            <option value="Kurunegala">Kurunegala Lorry</option>
+            <option value="Ibbagamuwa">Ibbagamuwa Lorry</option>
+            <option value="Mawathagama">Mawathagama Lorry</option>
+          </select>
+        </div>
+        <div class="relative h-64 w-full">
+          <canvas id="varianceChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: COMPANY IN (STOREHOUSE LOADING)                              -->
+    <!-- =================================================================== -->
+    <section id="tab-company-in" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <span class="inline-block bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-lg mb-1">Step 1: Inbound Stock</span>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900">Company In — Storehouse Loading</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Company එකෙන් එවන බඩු Storehouse එකට load කිරීම</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+              <input type="date" id="company-in-date" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Invoice / GRN No</label>
+              <input type="text" id="company-in-ref" placeholder="e.g. INV-2026-01" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+            </div>
+            <div class="flex items-center gap-2 pt-5">
+              <input type="checkbox" id="company-update-base" checked class="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500">
+              <label for="company-update-base" class="text-xs text-slate-600 font-medium">Update Base Stock if higher</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bulk Entry Grid by Category -->
+        <div id="company-in-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-5"></div>
+
+        <!-- Action Footer -->
+        <div class="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-sm font-semibold text-slate-700">
+            Total Incoming Qty: <span id="company-in-total" class="text-emerald-600 text-lg font-extrabold">0</span> units
+          </div>
+          <div class="flex items-center gap-3">
+            <button type="button" onclick="clearEntryInputs('company-in')" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-50 text-sm font-semibold transition cursor-pointer">
+              Clear Form
+            </button>
+            <button type="button" onclick="submitCompanyIn()" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-md transition cursor-pointer">
+              Save Storehouse Loading
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: LORRY LOADING (KURUNEGALA, IBBAGAMUWA, MAWATHAGAMA)          -->
+    <!-- =================================================================== -->
+    <section id="tab-lorry-load" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <span class="inline-block bg-blue-100 text-blue-800 text-xs font-bold px-2.5 py-1 rounded-lg mb-1">Step 2: Outbound Fleet</span>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900">Lorry Loading (3 Lorries)</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Storehouse එකෙන් Lorry 3ට වෙන වෙනම බඩු පැටවීම</p>
+          </div>
+
+          <!-- Lorry Selector Buttons + Date -->
+          <div class="flex flex-wrap items-end gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Select Lorry (ලොරිය තෝරන්න)</label>
+              <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+                <button type="button" onclick="selectLoadLorry('Kurunegala')" data-load-lorry="Kurunegala" class="load-lorry-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer bg-blue-600 text-white shadow-sm">
+                  Kurunegala
+                </button>
+                <button type="button" onclick="selectLoadLorry('Ibbagamuwa')" data-load-lorry="Ibbagamuwa" class="load-lorry-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer text-slate-700 hover:text-slate-900">
+                  Ibbagamuwa
+                </button>
+                <button type="button" onclick="selectLoadLorry('Mawathagama')" data-load-lorry="Mawathagama" class="load-lorry-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer text-slate-700 hover:text-slate-900">
+                  Mawathagama
+                </button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+              <input type="date" id="lorry-load-date" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Driver / Note</label>
+              <input type="text" id="lorry-load-note" placeholder="Optional note" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:outline-none w-36 sm:w-44">
+            </div>
+          </div>
+        </div>
+
+        <!-- Active Load Alert if Lorry already has un-reconciled stock -->
+        <div id="lorry-existing-load-notice" class="hidden mt-4 bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs sm:text-sm text-blue-800 flex items-center justify-between">
+          <span id="lorry-existing-load-text"></span>
+          <span class="font-semibold">New items entered below will add to this lorry's active load.</span>
+        </div>
+
+        <!-- Bulk Entry Grid by Category -->
+        <div id="lorry-load-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-5"></div>
+
+        <!-- Action Footer -->
+        <div class="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-sm font-semibold text-slate-700">
+            Loading onto <span id="lorry-load-selected-label" class="text-blue-700 font-bold">Kurunegala</span>:
+            <span id="lorry-load-total" class="text-blue-600 text-lg font-extrabold ml-1">0</span> units
+          </div>
+          <div class="flex items-center gap-3">
+            <button type="button" onclick="clearEntryInputs('lorry-load')" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-50 text-sm font-semibold transition cursor-pointer">
+              Clear Form
+            </button>
+            <button type="button" onclick="submitLorryLoad()" class="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md transition cursor-pointer">
+              Confirm Lorry Loading
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: LORRY UNLOADING & SALES RECONCILIATION (SHORTAGE/EXCESS)     -->
+    <!-- =================================================================== -->
+    <section id="tab-lorry-unload" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <span class="inline-block bg-indigo-100 text-indigo-800 text-xs font-bold px-2.5 py-1 rounded-lg mb-1">Step 3: Evening Reconciliation</span>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900">Lorry Unloading &amp; Sales Check</h2>
+            <p class="text-xs sm:text-sm text-slate-500">හවසට Lorry එකේ ඉතුරු බඩු (Unloading) සහ Sales දමා බඩු අඩුද වැඩිද බැලීම</p>
+          </div>
+
+          <div class="flex flex-wrap items-end gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Select Lorry</label>
+              <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+                <button type="button" onclick="selectUnloadLorry('Kurunegala')" data-unload-lorry="Kurunegala" class="unload-lorry-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer bg-indigo-600 text-white shadow-sm">
+                  Kurunegala
+                </button>
+                <button type="button" onclick="selectUnloadLorry('Ibbagamuwa')" data-unload-lorry="Ibbagamuwa" class="unload-lorry-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer text-slate-700 hover:text-slate-900">
+                  Ibbagamuwa
+                </button>
+                <button type="button" onclick="selectUnloadLorry('Mawathagama')" data-unload-lorry="Mawathagama" class="unload-lorry-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer text-slate-700 hover:text-slate-900">
+                  Mawathagama
+                </button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+              <input type="date" id="lorry-unload-date" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+            </div>
+          </div>
+        </div>
+
+        <!-- Formula Explanation Bar -->
+        <div class="mt-4 bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <div>
+            <strong>Formula:</strong> Expected Return = <span class="font-semibold text-slate-800">Loaded &minus; Sold</span> &nbsp;|&nbsp;
+            Variance = <span class="font-semibold text-slate-800">Unloaded &minus; Expected Return</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="inline-flex items-center gap-1 text-emerald-700 font-semibold"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> 0 = Balanced</span>
+            <span class="inline-flex items-center gap-1 text-rose-700 font-semibold"><span class="w-2 h-2 rounded-full bg-rose-500"></span> -X = Shortage (අඩුයි)</span>
+            <span class="inline-flex items-center gap-1 text-amber-700 font-semibold"><span class="w-2 h-2 rounded-full bg-amber-500"></span> +X = Excess (වැඩියි)</span>
+          </div>
+        </div>
+
+        <!-- Reconciliation Table -->
+        <div class="mt-4 overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-100 text-slate-700 text-xs uppercase font-bold">
+              <tr>
+                <th class="px-4 py-3 text-left">Category</th>
+                <th class="px-4 py-3 text-left">Item Name</th>
+                <th class="px-4 py-3 text-right">Loaded Qty</th>
+                <th class="px-4 py-3 text-center w-32">Unloaded Qty<br><span class="text-[10px] font-normal text-slate-500">(ඉතුරු බඩු)</span></th>
+                <th class="px-4 py-3 text-center w-32">Sales Qty<br><span class="text-[10px] font-normal text-slate-500">(විකුණුම්)</span></th>
+                <th class="px-4 py-3 text-right">Expected<br>Return</th>
+                <th class="px-4 py-3 text-center">Variance<br><span class="text-[10px] font-normal text-slate-500">(අඩු / වැඩි)</span></th>
+              </tr>
+            </thead>
+            <tbody id="lorry-unload-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+            <tfoot class="bg-slate-50 font-bold text-slate-900 border-t-2 border-slate-200">
+              <tr>
+                <td colspan="2" class="px-4 py-3 text-right">TOTALS:</td>
+                <td id="recon-total-loaded" class="px-4 py-3 text-right">0</td>
+                <td id="recon-total-unloaded" class="px-4 py-3 text-center text-emerald-700">0</td>
+                <td id="recon-total-sold" class="px-4 py-3 text-center text-indigo-700">0</td>
+                <td id="recon-total-expected" class="px-4 py-3 text-right">0</td>
+                <td id="recon-total-variance" class="px-4 py-3 text-center">0</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <!-- Action Footer -->
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-xs text-slate-500">
+            * Unloaded Qty will be automatically added back to Storehouse Stock.
+          </p>
+          <div class="flex items-center gap-3">
+            <button type="button" onclick="autoFillExpectedUnloads()" class="px-4 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs sm:text-sm font-semibold transition cursor-pointer">
+              Auto-Fill Unloaded from Sales
+            </button>
+            <button type="button" onclick="submitLorryUnload()" class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md transition cursor-pointer">
+              Complete Unloading &amp; Save Recon
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 5: STOREHOUSE UNLOADING (DIRECT DISPATCH / DAMAGES / RETURNS)   -->
+    <!-- =================================================================== -->
+    <section id="tab-store-unload" class="tab-panel hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <span class="inline-block bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-1 rounded-lg mb-1">Storehouse Outbound</span>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900">Store Unloading</h2>
+            <p class="text-xs sm:text-sm text-slate-500">Storehouse එකෙන් කෙලින්ම බඩු Unload කිරීම (Direct Store Sale, Company Return, Damages)</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+              <input type="date" id="store-unload-date" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Reason / Type</label>
+              <select id="store-unload-reason" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                <option value="Direct Storehouse Sale">Direct Storehouse Sale</option>
+                <option value="Return to Company">Return to Company</option>
+                <option value="Damaged / Expired">Damaged / Expired</option>
+                <option value="Stock Adjustment">Stock Adjustment</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Note</label>
+              <input type="text" id="store-unload-note" placeholder="Optional note" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none w-36 sm:w-44">
+            </div>
+          </div>
+        </div>
+
+        <!-- Bulk Entry Grid by Category -->
+        <div id="store-unload-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-5"></div>
+
+        <!-- Action Footer -->
+        <div class="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-sm font-semibold text-slate-700">
+            Total Store Unload Qty: <span id="store-unload-total" class="text-amber-600 text-lg font-extrabold">0</span> units
+          </div>
+          <div class="flex items-center gap-3">
+            <button type="button" onclick="clearEntryInputs('store-unload')" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-50 text-sm font-semibold transition cursor-pointer">
+              Clear Form
+            </button>
+            <button type="button" onclick="submitStoreUnload()" class="px-6 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold shadow-md transition cursor-pointer">
+              Save Store Unloading
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 6: DEDICATED ITEMS & VARIETIES MANAGEMENT PAGE                -->
+    <!-- =================================================================== -->
+    <section id="tab-items-manager" class="tab-panel hidden space-y-6">
+      <!-- Add New Item Name + Initial Varieties Card -->
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <span class="inline-block bg-purple-100 text-purple-800 text-xs font-bold px-2.5 py-1 rounded-lg mb-1">Catalog Setup</span>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900">Add New Item Name &amp; Varieties</h2>
+            <p class="text-xs sm:text-sm text-slate-500">අලුත් Item නමක් ඇතුළත් කර එයට අදාළ Varieties (ප්‍රභේද) එකතු කරන්න</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="exportCatalogJSON()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-xl transition cursor-pointer">
+              Backup JSON
+            </button>
+            <label class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-2 rounded-xl transition cursor-pointer">
+              Restore JSON
+              <input type="file" accept=".json" onchange="importCatalogJSON(event)" class="hidden">
+            </label>
+          </div>
+        </div>
+
+        <div class="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <!-- Item Name Input -->
+          <div class="lg:col-span-4 space-y-2">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">Item Name (ප්‍රධාන නම)</label>
+            <input type="text" id="new-item-group-name" placeholder="e.g., Biscuits, 750ml, Juices..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-purple-500 focus:outline-none">
+            <p class="text-[11px] text-slate-400">Type the main item/size name first, then add one or more varieties on the right.</p>
+          </div>
+
+          <!-- Dynamic Varieties Builder for New Item -->
+          <div class="lg:col-span-8 space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">Varieties for this Item (ප්‍රභේද)</label>
+              <button type="button" onclick="addNewItemBuilderRow()" class="text-xs font-bold text-purple-700 hover:text-purple-900 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                + Add Another Variety Row
+              </button>
+            </div>
+            <div id="new-item-varieties-builder" class="space-y-2"></div>
+            <div class="pt-2 flex justify-end">
+              <button type="button" onclick="createNewItemGroup()" class="bg-purple-600 hover:bg-purple-700 text-white text-sm font-bold px-5 py-2.5 rounded-xl shadow transition cursor-pointer">
+                Save Item &amp; Varieties
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Search & Filter Existing Items & Varieties -->
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">Manage Existing Items &amp; Varieties</h3>
+            <p class="text-xs text-slate-500">Edit or delete any Item Name, or add, edit, and remove individual varieties inside each item.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="text" id="catalog-search-input" oninput="renderItemsManager()" placeholder="Search item or variety..." class="bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-medium focus:bg-white focus:ring-2 focus:ring-purple-500 focus:outline-none w-56">
+            <select id="catalog-group-filter" onchange="renderItemsManager()" class="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:outline-none">
+              <option value="ALL">All Item Groups</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Item Cards Container -->
+        <div id="items-manager-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 7: STOCK MASTER & TRANSACTION LOGS                              -->
+    <!-- =================================================================== -->
+    <section id="tab-history" class="tab-panel hidden space-y-6">
+
+      <!-- Master Stock Table (Editable Base Stock for 20% Warning) -->
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Storehouse Master Stock &amp; 20% Warning Thresholds</h2>
+            <p class="text-xs text-slate-500">Edit "Base / Max Stock" to adjust the 20% low-stock warning trigger for each item</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="exportMasterCSV()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer">
+              Export Stock CSV
+            </button>
+            <button type="button" onclick="resetAllData()" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer">
+              Clear All Stock &amp; Logs
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-100 text-slate-700 text-xs uppercase font-bold">
+              <tr>
+                <th class="px-4 py-3 text-left">Item Name</th>
+                <th class="px-4 py-3 text-left">Variety</th>
+                <th class="px-4 py-3 text-right">Current Stock</th>
+                <th class="px-4 py-3 text-center">Base / Max Stock</th>
+                <th class="px-4 py-3 text-right">20% Alert Level</th>
+                <th class="px-4 py-3 text-center">Stock %</th>
+                <th class="px-4 py-3 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="master-stock-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Recent Activity Logs -->
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Transaction &amp; Reconciliation Logs</h2>
+            <p class="text-xs text-slate-500">All Company In, Lorry Loading, Lorry Unloading Variance, and Store Unloading records</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="log-type-filter" onchange="renderLogsTable()" class="bg-slate-50 border border-slate-300 text-slate-700 text-xs rounded-xl px-3 py-2 font-medium">
+              <option value="ALL">All Transactions</option>
+              <option value="COMPANY_IN">Company In (Store Load)</option>
+              <option value="LORRY_LOAD">Lorry Loading</option>
+              <option value="LORRY_UNLOAD">Lorry Unloading &amp; Sales</option>
+              <option value="STORE_UNLOAD">Store Unloading</option>
+            </select>
+            <button type="button" onclick="exportLogsCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition cursor-pointer">
+              Export Logs CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
+            <thead class="bg-slate-100 text-slate-700 text-xs uppercase font-bold">
+              <tr>
+                <th class="px-3 py-3 text-left">Date / Time</th>
+                <th class="px-3 py-3 text-left">Type</th>
+                <th class="px-3 py-3 text-left">Lorry / Ref</th>
+                <th class="px-3 py-3 text-left">Item</th>
+                <th class="px-3 py-3 text-right">Qty / Details</th>
+                <th class="px-3 py-3 text-center">Variance</th>
+              </tr>
+            </thead>
+            <tbody id="logs-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 8: GOOGLE SHEETS SYNC & APPS SCRIPT SETUP                       -->
+    <!-- =================================================================== -->
+    <section id="tab-sheets" class="tab-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-200 space-y-5">
+        <div class="border-b border-slate-100 pb-4">
+          <h2 class="text-lg sm:text-xl font-bold text-slate-900">Google Sheets Live Integration</h2>
+          <p class="text-xs sm:text-sm text-slate-500">සෑම Loading, Unloading, Sales සහ Stock Warning දත්තයක්ම ඔබගේ Google Sheet එකේ ස්වයංක්‍රීයව save වීමට සකසන්න.</p>
+        </div>
+
+        <!-- Step 1: Enter Web App URL -->
+        <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 sm:p-5 space-y-3">
+          <h3 class="text-sm font-bold text-emerald-900">Step 1: Connect Your Google Apps Script Web App URL</h3>
+          <div class="flex flex-col sm:flex-row gap-3">
+            <input type="url" id="gsheet-url-input" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="flex-1 bg-white border border-emerald-300 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <button type="button" onclick="saveGoogleSheetUrl()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow transition cursor-pointer">
+              Save &amp; Connect
+            </button>
+            <button type="button" onclick="syncFullSnapshotToSheet()" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition cursor-pointer">
+              Sync Current Stock Now
+            </button>
+          </div>
+          <p class="text-xs text-emerald-800">
+            * Even without a Google Sheet URL, all your data is safely stored in this browser's local storage and can be exported to CSV anytime.
+          </p>
+        </div>
+
+        <!-- Step 2: Copy Apps Script Code -->
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Step 2: Copy &amp; Paste This Code into Google Sheets (Extensions &rarr; Apps Script)</h3>
+              <p class="text-xs text-slate-500">This script automatically creates 5 tabs: <code>Master_Stock</code>, <code>Company_In</code>, <code>Lorry_Loading</code>, <code>Lorry_Unloading_Recon</code>, and <code>Storehouse_Unloading</code>.</p>
+            </div>
+            <button type="button" onclick="copyAppsScript()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-xl shadow transition cursor-pointer">
+              Copy Apps Script Code
+            </button>
+          </div>
+
+          <pre id="apps-script-code" class="bg-slate-900 text-emerald-300 text-xs p-4 rounded-2xl overflow-x-auto leading-relaxed font-mono select-all">function doPost(e) {
+  var lock = LockService.getScriptLock();
+  lock.tryLock(10000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var payload = JSON.parse(e.postData.contents);
+    var action = payload.action;
+
+    // Ensure required sheets exist
+    var masterSheet = getOrCreateSheet(ss, "Master_Stock", [
+      "Item ID", "Category", "Item Name", "Current Stock", "Base Stock", "20% Alert Level", "Status", "Last Updated"
+    ]);
+    var compInSheet = getOrCreateSheet(ss, "Company_In", [
+      "Timestamp", "Date", "Invoice/GRN", "Category", "Item Name", "Loaded Qty"
+    ]);
+    var lorryLoadSheet = getOrCreateSheet(ss, "Lorry_Loading", [
+      "Timestamp", "Date", "Lorry Name", "Driver/Note", "Category", "Item Name", "Loaded Qty"
+    ]);
+    var lorryUnloadSheet = getOrCreateSheet(ss, "Lorry_Unloading_Recon", [
+      "Timestamp", "Date", "Lorry Name", "Category", "Item Name", "Loaded Qty", "Unloaded Qty", "Sold Qty", "Expected Return", "Variance (Shortage/Excess)"
+    ]);
+    var storeUnloadSheet = getOrCreateSheet(ss, "Storehouse_Unloading", [
+      "Timestamp", "Date", "Reason", "Note", "Category", "Item Name", "Unloaded Qty"
+    ]);
+
+    var now = new Date();
+
+    if (action === "COMPANY_IN") {
+      payload.items.forEach(function(item) {
+        compInSheet.appendRow([now, payload.date, payload.ref, item.category, item.name, item.qty]);
+      });
+    } else if (action === "LORRY_LOAD") {
+      payload.items.forEach(function(item) {
+        lorryLoadSheet.appendRow([now, payload.date, payload.lorry, payload.note, item.category, item.name, item.qty]);
+      });
+    } else if (action === "LORRY_UNLOAD") {
+      payload.items.forEach(function(item) {
+        lorryUnloadSheet.appendRow([
+          now, payload.date, payload.lorry, item.category, item.name,
+          item.loaded, item.unloaded, item.sold, item.expected, item.variance
+        ]);
+      });
+    } else if (action === "STORE_UNLOAD") {
+      payload.items.forEach(function(item) {
+        storeUnloadSheet.appendRow([now, payload.date, payload.reason, payload.note, item.category, item.name, item.qty]);
+      });
+    }
+
+    // Always update Master_Stock snapshot with 20% Low Stock highlight
+    if (payload.masterStock && payload.masterStock.length > 0) {
+      masterSheet.clearContents();
+      masterSheet.appendRow(["Item ID", "Category", "Item Name", "Current Stock", "Base Stock", "20% Alert Level", "Status", "Last Updated"]);
+      payload.masterStock.forEach(function(m, idx) {
+        var alertLevel = Math.ceil(m.baseStock * 0.2);
+        var status = m.stock &lt;= alertLevel ? "LOW STOCK (&lt;20%)" : "OK";
+        masterSheet.appendRow([m.id, m.category, m.name, m.stock, m.baseStock, alertLevel, status, now]);
+        var rowRange = masterSheet.getRange(idx + 2, 1, 1, 8);
+        if (m.stock &lt;= alertLevel) {
+          rowRange.setBackground("#fee2e2").setFontColor("#991b1b").setFontWeight("bold");
+        } else {
+          rowRange.setBackground("#ffffff").setFontColor("#1e293b").setFontWeight("normal");
+        }
+      });
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({ status: "success" }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getOrCreateSheet(ss, name, headers) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight("bold").setBackground("#e2e8f0");
+  }
+  return sheet;
+}</pre>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 space-y-1.5">
+            <p class="font-bold text-slate-800">Deployment Instructions:</p>
+            <ol class="list-decimal list-inside space-y-1">
+              <li>Open a new Google Sheet &rarr; Click <strong>Extensions</strong> &rarr; <strong>Apps Script</strong>.</li>
+              <li>Delete any existing code, paste the code above, and click <strong>Save</strong>.</li>
+              <li>Click <strong>Deploy</strong> &rarr; <strong>New deployment</strong> &rarr; Select type: <strong>Web app</strong>.</li>
+              <li>Set <em>Execute as</em>: <strong>Me</strong>, and <em>Who has access</em>: <strong>Anyone</strong>.</li>
+              <li>Click <strong>Deploy</strong>, authorize access, copy the <strong>Web app URL</strong>, and paste it in Step 1 above.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Confirmation Modal (replaces confirm()) -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="bg-rose-100 text-rose-600 p-2.5 rounded-xl shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+          </svg>
+        </div>
+        <div>
+          <h3 id="confirm-modal-title" class="text-base font-bold text-slate-900">Confirm Deletion</h3>
+          <p id="confirm-modal-message" class="text-xs sm:text-sm text-slate-600 mt-1">Are you sure you want to delete this item?</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs sm:text-sm font-semibold cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" id="confirm-modal-action-btn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold shadow cursor-pointer">
+          Yes, Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Variety Modal -->
+  <div id="edit-variety-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <h3 class="text-base font-bold text-slate-900">Edit Variety Details</h3>
+      <input type="hidden" id="edit-var-group-id">
+      <input type="hidden" id="edit-var-id">
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Variety Name</label>
+          <input type="text" id="edit-var-name" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-purple-500 focus:outline-none">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Current Storehouse Stock</label>
+            <input type="number" min="0" id="edit-var-stock" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-bold focus:bg-white focus:ring-2 focus:ring-purple-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Base / Max Stock (20% Alert)</label>
+            <input type="number" min="0" id="edit-var-base" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-bold focus:bg-white focus:ring-2 focus:ring-purple-500 focus:outline-none">
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeEditVarietyModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs sm:text-sm font-semibold cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" onclick="saveEditedVariety()" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs sm:text-sm font-bold shadow cursor-pointer">
+          Save Changes
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Item Group Name Modal -->
+  <div id="edit-group-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <h3 class="text-base font-bold text-slate-900">Edit Item Name</h3>
+      <input type="hidden" id="edit-group-id">
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Item Name</label>
+        <input type="text" id="edit-group-name-input" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:bg-white focus:ring-2 focus:ring-purple-500 focus:outline-none">
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeEditGroupModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs sm:text-sm font-semibold cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" onclick="saveEditedGroupName()" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs sm:text-sm font-bold shadow cursor-pointer">
+          Update Name
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. TWO-LEVEL HIERARCHICAL ITEM & VARIETY DATA MODEL (CLEAN ZERO STATE)
+    // =========================================================================
+    const LORRIES = ['Kurunegala', 'Ibbagamuwa', 'Mawathagama'];
+    const STORAGE_KEY = 'storehouse_lorry_clean_v1';
+
+    const DEFAULT_ITEM_GROUPS = [
+      // --- First Ledger Sheet ---
+      {
+        id: 'grp-190ml',
+        name: '190ml',
+        varieties: [
+          { id: '190-mix', name: 'Mix', stock: 0, baseStock: 0 },
+          { id: '190-choco', name: 'Choco', stock: 0, baseStock: 0 },
+          { id: '190-wood', name: 'Wood', stock: 0, baseStock: 0 }
+        ]
+      },
+      {
+        id: 'grp-tetra',
+        name: 'Tetra',
+        varieties: [
+          { id: 'tetra-mix', name: 'Mix', stock: 0, baseStock: 0 },
+          { id: 'tetra-mango', name: 'Mango', stock: 0, baseStock: 0 },
+          { id: 'tetra-wood', name: 'Wood', stock: 0, baseStock: 0 },
+          { id: 'tetra-choco', name: 'Choco', stock: 0, baseStock: 0 },
+          { id: 'tetra-coffee', name: 'Coffee', stock: 0, baseStock: 0 },
+          { id: 'tetra-vanilla', name: 'Vanilla', stock: 0, baseStock: 0 }
+        ]
+      },
+      {
+        id: 'grp-220ml',
+        name: '220ml',
+        varieties: [
+          { id: '220-mix', name: 'Mix', stock: 0, baseStock: 0 },
+          { id: '220-mango', name: 'Mango', stock: 0, baseStock: 0 },
+          { id: '220-wood', name: 'Wood', stock: 0, baseStock: 0 },
+          { id: '220-alo', name: 'Alo', stock: 0, baseStock: 0 }
+        ]
+      },
+      {
+        id: 'grp-500ml',
+        name: '500ml',
+        varieties: [
+          { id: '500-mix', name: 'Mix', stock: 0, baseStock: 0 },
+          { id: '500-mango', name: 'Mango', stock: 0, baseStock: 0 },
+          { id: '500-wood', name: 'Wood', stock: 0, baseStock: 0 },
+          { id: '500-alo', name: 'Alo', stock: 0, baseStock: 0 }
+        ]
+      },
+      {
+        id: 'grp-1l',
+        name: '1L',
+        varieties: [
+          { id: '1l-mix', name: 'Mix', stock: 0, baseStock: 0 },
+          { id: '1l-mango', name: 'Mango', stock: 0, baseStock: 0 },
+          { id: '1l-wood', name: 'Wood', stock: 0, baseStock: 0 },
+          { id: '1l-alo', name: 'Alo', stock: 0, baseStock: 0 }
+        ]
+      },
+      {
+        id: 'grp-water',
+        name: 'Water',
+        varieties: [
+          { id: 'water-500', name: '500ml', stock: 0, baseStock: 0 },
+          { id: 'water-1000', name: '1000ml', stock: 0, baseStock: 0 },
+          { id: 'water-1500', name: '1500ml', stock: 0, baseStock: 0 },
+          { id: 'water-5l', name: '5L', stock: 0, baseStock: 0 }
+        ]
+      },
+
+      // --- Second Ledger Sheet ---
+      {
+        id: 'grp-choco-treats',
+        name: 'Chocolates & Treats',
+        varieties: [
+          { id: 'ct-choco', name: 'Choco', stock: 0, baseStock: 0 },
+          { id: 'ct-che-box', name: 'Che Box', stock: 0, baseStock: 0 },
+          { id: 'ct-kisses', name: 'Kisses', stock: 0, baseStock: 0 },
+          { id: 'ct-mars', name: 'Mars', stock: 0, baseStock: 0 },
+          { id: 'ct-mcv-70g', name: 'Mcv 70g', stock: 0, baseStock: 0 }
+        ]
+      },
+      {
+        id: 'grp-snacks-savoury',
+        name: 'Snacks / Savoury',
+        varieties: [
+          { id: 'ss-garlic', name: 'Garlic', stock: 0, baseStock: 0 },
+          { id: 'ss-spicy', name: 'Spicy', stock: 0, baseStock: 0 },
+          { id: 'ss-onion', name: 'Onion', stock: 0, baseStock: 0 },
+          { id: 'ss-cheese', name: 'Cheese', stock: 0, baseStock: 0 },
+          { id: 'ss-indian', name: 'Indian', stock: 0, baseStock: 0 },
+          { id: 'ss-hot-spicy', name: 'Hot Spicy', stock: 0, baseStock: 0 }
+        ]
+      },
+      {
+        id: 'grp-cassa',
+        name: 'Cassa',
+        varieties: [
+          { id: 'cassa-45-hot-to', name: '45 Hot To', stock: 0, baseStock: 0 },
+          { id: 'cassa-90-hot-to', name: '90 Hot To', stock: 0, baseStock: 0 },
+          { id: 'cassa-30-hot-to', name: '30 Hot To', stock: 0, baseStock: 0 }
+        ]
+      },
+      {
+        id: 'grp-other-snacks',
+        name: 'Other Snacks / Items',
+        varieties: [
+          { id: 'os-chick', name: 'Chick', stock: 0, baseStock: 0 },
+          { id: 'os-bhel', name: 'Bhel', stock: 0, baseStock: 0 },
+          { id: 'os-penut', name: 'Penut', stock: 0, baseStock: 0 },
+          { id: 'os-masl', name: 'Masl', stock: 0, baseStock: 0 },
+          { id: 'os-soni', name: 'Soni', stock: 0, baseStock: 0 },
+          { id: 'os-gre', name: 'Gre', stock: 0, baseStock: 0 }
+        ]
+      }
+    ];
+
+    function createEmptyLorryLoads() {
+      return {
+        Kurunegala: {},
+        Ibbagamuwa: {},
+        Mawathagama: {}
+      };
+    }
+
+    function createEmptyLorryStats() {
+      return {
+        Kurunegala: { loaded: 0, sold: 0, unloaded: 0, variance: 0 },
+        Ibbagamuwa: { loaded: 0, sold: 0, unloaded: 0, variance: 0 },
+        Mawathagama: { loaded: 0, sold: 0, unloaded: 0, variance: 0 }
+      };
+    }
+
+    // Application State
+    let appState = {
+      itemGroups: [],
+      activeLorryLoads: createEmptyLorryLoads(),
+      lorryStats: createEmptyLorryStats(),
+      logs: [],
+      googleSheetUrl: ''
+    };
+
+    let selectedLoadLorry = 'Kurunegala';
+    let selectedUnloadLorry = 'Kurunegala';
+
+    // Chart instances
+    let storeStockChartInstance = null;
+    let lorryPerfChartInstance = null;
+    let varianceChartInstance = null;
+
+    // Safe number parser
+    function toNonNegInt(val, fallback = 0) {
+      const parsed = parseInt(val, 10);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+    }
+
+    // Flatten hierarchical itemGroups into a list of all varieties
+    function getAllVarietiesFlat() {
+      const flat = [];
+      if (!Array.isArray(appState.itemGroups)) return flat;
+      appState.itemGroups.forEach(group => {
+        if (!group || !Array.isArray(group.varieties)) return;
+        group.varieties.forEach(v => {
+          flat.push({
+            id: String(v.id),
+            groupId: String(group.id),
+            category: String(group.name),
+            varietyName: String(v.name),
+            name: `${group.name} - ${v.name}`,
+            stock: toNonNegInt(v.stock, 0),
+            baseStock: toNonNegInt(v.baseStock, 0)
+          });
+        });
+      });
+      return flat;
+    }
+
+    // 20% Low Stock check (active whenever baseStock > 0)
+    function isVarietyLowStock(stock, baseStock) {
+      const s = toNonNegInt(stock, 0);
+      const b = toNonNegInt(baseStock, 0);
+      if (b <= 0) return false;
+      const threshold = Math.ceil(b * 0.20);
+      return s <= threshold;
+    }
+
+    function findVarietyById(varietyId) {
+      if (!Array.isArray(appState.itemGroups)) return null;
+      for (const group of appState.itemGroups) {
+        if (!Array.isArray(group.varieties)) continue;
+        const found = group.varieties.find(v => String(v.id) === String(varietyId));
+        if (found) {
+          return { group, variety: found };
+        }
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 2. INITIALIZATION & LOCAL STORAGE PERSISTENCE
+    // =========================================================================
+    function initApp() {
+      try {
+        localStorage.removeItem('storehouse_fleet_v2');
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.itemGroups)) {
+            appState = {
+              itemGroups: parsed.itemGroups,
+              activeLorryLoads: Object.assign(createEmptyLorryLoads(), parsed.activeLorryLoads || {}),
+              lorryStats: Object.assign(createEmptyLorryStats(), parsed.lorryStats || {}),
+              logs: Array.isArray(parsed.logs) ? parsed.logs : [],
+              googleSheetUrl: typeof parsed.googleSheetUrl === 'string' ? parsed.googleSheetUrl : ''
+            };
+          } else {
+            seedCleanState();
+          }
+        } else {
+          seedCleanState();
+        }
+      } catch (err) {
+        console.error('Storage initialization fallback:', err);
+        seedCleanState();
+      }
+
+      // Set today's date on all date pickers
+      const today = new Date().toISOString().split('T')[0];
+      ['company-in-date', 'lorry-load-date', 'lorry-unload-date', 'store-unload-date'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && !el.value) el.value = today;
+      });
+
+      const sheetInput = document.getElementById('gsheet-url-input');
+      if (sheetInput && appState.googleSheetUrl) {
+        sheetInput.value = appState.googleSheetUrl;
+      }
+      updateSyncBadge();
+
+      initNewItemBuilder();
+      rebuildAllDynamicGridsAndFilters();
+      refreshAllViews();
+    }
+
+    function seedCleanState() {
+      appState = {
+        itemGroups: JSON.parse(JSON.stringify(DEFAULT_ITEM_GROUPS)),
+        activeLorryLoads: createEmptyLorryLoads(),
+        lorryStats: createEmptyLorryStats(),
+        logs: [],
+        googleSheetUrl: ''
+      };
+      saveState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (err) {
+        console.error('Failed to persist state to localStorage:', err);
+        showToast('Could not save data locally (storage full or restricted).', 'warning');
+      }
+    }
+
+    function resetAllData() {
+      openConfirmModal(
+        'Clear All Stock & Logs?',
+        'This will reset all item stock and base stock counts to 0, clear active lorry loads, and erase transaction logs while keeping your Item & Variety names.',
+        () => {
+          appState.itemGroups.forEach(group => {
+            group.varieties.forEach(v => {
+              v.stock = 0;
+              v.baseStock = 0;
+            });
+          });
+          appState.activeLorryLoads = createEmptyLorryLoads();
+          appState.lorryStats = createEmptyLorryStats();
+          appState.logs = [];
+          saveState();
+          rebuildAllDynamicGridsAndFilters();
+          refreshAllViews();
+          showToast('All stock numbers and transaction logs cleared to zero.', 'info');
+        }
+      );
+    }
+
+    function rebuildAllDynamicGridsAndFilters() {
+      syncGroupFilterDropdowns();
+      renderBulkGrid('company-in-grid', 'company-in');
+      renderBulkGrid('lorry-load-grid', 'lorry-load');
+      renderBulkGrid('store-unload-grid', 'store-unload');
+      renderLorryUnloadTable();
+      renderItemsManager();
+    }
+
+    function syncGroupFilterDropdowns() {
+      const chartFilter = document.getElementById('chart-category-filter');
+      const catalogFilter = document.getElementById('catalog-group-filter');
+      const prevChartVal = chartFilter ? chartFilter.value : 'ALL';
+      const prevCatVal = catalogFilter ? catalogFilter.value : 'ALL';
+
+      const optionsHtml = `<option value="ALL">All Item Groups (${appState.itemGroups.length})</option>` +
+        appState.itemGroups.map(g => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name)} (${g.varieties.length})</option>`).join('');
+
+      if (chartFilter) {
+        chartFilter.innerHTML = optionsHtml;
+        if ([...chartFilter.options].some(o => o.value === prevChartVal)) chartFilter.value = prevChartVal;
+      }
+      if (catalogFilter) {
+        catalogFilter.innerHTML = optionsHtml;
+        if ([...catalogFilter.options].some(o => o.value === prevCatVal)) catalogFilter.value = prevCatVal;
+      }
+    }
+
+    function refreshAllViews() {
+      updateKPIsAndWarnings();
+      render3LorryCards();
+      renderCharts();
+      renderMasterStockTable();
+      renderLogsTable();
+      updateStockBadgesInGrids();
+      updateExistingLorryNotice();
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // =========================================================================
+    // 3. TAB NAVIGATION, TOASTS & CUSTOM CONFIRMATION MODAL
+    // =========================================================================
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.add('hidden'));
+      const targetPanel = document.getElementById(`tab-${tabId}`);
+      if (targetPanel) targetPanel.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        if (btn.dataset.tab === tabId) {
+          btn.classList.add('bg-emerald-600', 'text-white', 'shadow');
+          btn.classList.remove('text-slate-300', 'hover:bg-slate-800');
+        } else {
+          btn.classList.remove('bg-emerald-600', 'text-white', 'shadow');
+          btn.classList.add('text-slate-300', 'hover:bg-slate-800');
+        }
+      });
+
+      if (tabId === 'dashboard') {
+        updateKPIsAndWarnings();
+        render3LorryCards();
+        renderCharts();
+      } else if (tabId === 'lorry-unload') {
+        renderLorryUnloadTable();
+      } else if (tabId === 'items-manager') {
+        renderItemsManager();
+      } else if (tabId === 'history') {
+        renderMasterStockTable();
+        renderLogsTable();
+      }
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-700',
+        error: 'bg-rose-600 text-white border-rose-700',
+        warning: 'bg-amber-500 text-slate-950 border-amber-600',
+        info: 'bg-slate-800 text-white border-slate-700'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 transition-opacity duration-300 ${colors[type] || colors.info}`;
+      const msgSpan = document.createElement('span');
+      msgSpan.textContent = message;
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'opacity-75 hover:opacity-100 font-bold cursor-pointer';
+      closeBtn.textContent = '×';
+      closeBtn.addEventListener('click', () => toast.remove());
+      toast.appendChild(msgSpan);
+      toast.appendChild(closeBtn);
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3800);
+    }
+
+    let pendingConfirmCallback = null;
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-message').textContent = message;
+      pendingConfirmCallback = onConfirm;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      pendingConfirmCallback = null;
+    }
+
+    document.getElementById('confirm-modal-action-btn').addEventListener('click', () => {
+      if (typeof pendingConfirmCallback === 'function') {
+        pendingConfirmCallback();
+      }
+      closeConfirmModal();
+    });
+
+    // =========================================================================
+    // 4. DEDICATED 'ITEMS & VARIETIES' CRUD MANAGEMENT PAGE
+    // =========================================================================
+    function initNewItemBuilder() {
+      const container = document.getElementById('new-item-varieties-builder');
+      if (!container) return;
+      container.innerHTML = '';
+      addNewItemBuilderRow();
+      addNewItemBuilderRow();
+    }
+
+    function addNewItemBuilderRow() {
+      const container = document.getElementById('new-item-varieties-builder');
+      if (!container) return;
+      const row = document.createElement('div');
+      row.className = 'builder-var-row grid grid-cols-12 gap-2 items-center bg-slate-50 p-2 rounded-xl border border-slate-200';
+      row.innerHTML = `
+        <div class="col-span-5 sm:col-span-6">
+          <input type="text" placeholder="Variety Name (e.g. Vanilla, Spicy)" class="b-var-name w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs sm:text-sm font-medium focus:ring-2 focus:ring-purple-500 focus:outline-none">
+        </div>
+        <div class="col-span-3">
+          <input type="number" min="0" placeholder="Stock (0)" class="b-var-stock w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs sm:text-sm text-right font-semibold focus:ring-2 focus:ring-purple-500 focus:outline-none" title="Initial Storehouse Stock">
+        </div>
+        <div class="col-span-3 sm:col-span-2">
+          <input type="number" min="0" placeholder="Base (0)" class="b-var-base w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs sm:text-sm text-right font-semibold focus:ring-2 focus:ring-purple-500 focus:outline-none" title="Base/Max Stock for 20% Alert">
+        </div>
+        <div class="col-span-1 text-center">
+          <button type="button" onclick="this.closest('.builder-var-row').remove()" class="text-slate-400 hover:text-rose-600 font-bold text-base px-1 cursor-pointer" title="Remove row">&times;</button>
+        </div>
+      `;
+      container.appendChild(row);
+    }
+
+    function createNewItemGroup() {
+      const nameInput = document.getElementById('new-item-group-name');
+      const groupName = nameInput.value.trim();
+      if (!groupName) {
+        showToast('Please enter an Item Name first.', 'warning');
+        nameInput.focus();
+        return;
+      }
+
+      const varieties = [];
+      document.querySelectorAll('.builder-var-row').forEach((row, idx) => {
+        const vName = row.querySelector('.b-var-name').value.trim();
+        const vStock = toNonNegInt(row.querySelector('.b-var-stock').value, 0);
+        const vBase = toNonNegInt(row.querySelector('.b-var-base').value, 0);
+        if (vName) {
+          varieties.push({
+            id: `var-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+            name: vName,
+            stock: vStock,
+            baseStock: vBase
+          });
+        }
+      });
+
+      if (varieties.length === 0) {
+        showToast('Please enter at least one Variety name for this item.', 'warning');
+        return;
+      }
+
+      const existingGroup = appState.itemGroups.find(g => g.name.toLowerCase() === groupName.toLowerCase());
+      if (existingGroup) {
+        existingGroup.varieties.push(...varieties);
+        showToast(`Added ${varieties.length} variety(s) to existing "${existingGroup.name}".`, 'success');
+      } else {
+        appState.itemGroups.push({
+          id: `grp-${Date.now()}-${Math.floor(Math.random() * 100)}`,
+          name: groupName,
+          varieties
+        });
+        showToast(`Created "${groupName}" with ${varieties.length} variety(s).`, 'success');
+      }
+
+      nameInput.value = '';
+      initNewItemBuilder();
+      saveState();
+      rebuildAllDynamicGridsAndFilters();
+      refreshAllViews();
+    }
+
+    function renderItemsManager() {
+      const container = document.getElementById('items-manager-grid');
+      if (!container) return;
+
+      const searchTerm = (document.getElementById('catalog-search-input')?.value || '').trim().toLowerCase();
+      const groupFilter = document.getElementById('catalog-group-filter')?.value || 'ALL';
+
+      const filteredGroups = appState.itemGroups
+        .filter(g => groupFilter === 'ALL' || g.id === groupFilter)
+        .map(g => {
+          if (!searchTerm) return g;
+          const groupMatches = g.name.toLowerCase().includes(searchTerm);
+          const matchingVars = g.varieties.filter(v => v.name.toLowerCase().includes(searchTerm));
+          if (groupMatches) return g;
+          if (matchingVars.length > 0) return { ...g, varieties: matchingVars };
+          return null;
+        })
+        .filter(Boolean);
+
+      if (filteredGroups.length === 0) {
+        container.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 text-sm">No matching items or varieties found.</div>`;
+        return;
+      }
+
+      container.innerHTML = filteredGroups.map(group => {
+        const varietiesHtml = group.varieties.map(v => {
+          const stockVal = toNonNegInt(v.stock, 0);
+          const baseVal = toNonNegInt(v.baseStock, 0);
+          const alertLevel = baseVal > 0 ? Math.ceil(baseVal * 0.20) : 0;
+          const isLow = isVarietyLowStock(stockVal, baseVal);
+          return `
+            <div class="flex items-center justify-between gap-2 py-2 px-2.5 rounded-xl border ${isLow ? 'bg-rose-50/70 border-rose-200' : 'bg-white border-slate-200/80'}">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-slate-800 text-xs sm:text-sm truncate">${escapeHtml(v.name)}</span>
+                  ${isLow ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">&le;20%</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-500">
+                  Stock: <strong class="${isLow ? 'text-rose-700' : 'text-slate-800'}">${stockVal}</strong> &bull; Base: ${baseVal} ${baseVal > 0 ? `(Alert &le; ${alertLevel})` : '(No alert set)'}
+                </div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" onclick="openEditVarietyModal('${escapeHtml(group.id)}', '${escapeHtml(v.id)}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 text-xs font-semibold transition cursor-pointer" title="Edit Variety">
+                  Edit
+                </button>
+                <button type="button" onclick="confirmDeleteVariety('${escapeHtml(group.id)}', '${escapeHtml(v.id)}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-700 text-xs font-bold transition cursor-pointer" title="Delete Variety">
+                  &times;
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="bg-slate-50/80 border border-slate-200 rounded-2xl p-4 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-extrabold text-slate-900 text-sm sm:text-base truncate">${escapeHtml(group.name)}</span>
+                  <span class="text-[11px] font-semibold bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full shrink-0">${group.varieties.length} varieties</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="openEditGroupModal('${escapeHtml(group.id)}')" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition cursor-pointer">
+                    Rename
+                  </button>
+                  <button type="button" onclick="confirmDeleteGroup('${escapeHtml(group.id)}')" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 transition cursor-pointer">
+                    Delete Item
+                  </button>
+                </div>
+              </div>
+
+              <div class="space-y-1.5 mt-3 max-h-64 overflow-y-auto pr-1">
+                ${varietiesHtml || '<p class="text-xs text-slate-400 py-2">No varieties yet. Add one below.</p>'}
+              </div>
+            </div>
+
+            <div class="pt-2.5 border-t border-slate-200 grid grid-cols-12 gap-1.5 items-center">
+              <input type="text" id="quick-var-name-${escapeHtml(group.id)}" placeholder="+ Variety name" class="col-span-5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-medium focus:ring-2 focus:ring-purple-500 focus:outline-none">
+              <input type="number" min="0" id="quick-var-stock-${escapeHtml(group.id)}" placeholder="Stock" class="col-span-2 bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-right font-semibold focus:ring-2 focus:ring-purple-500 focus:outline-none">
+              <input type="number" min="0" id="quick-var-base-${escapeHtml(group.id)}" placeholder="Base" class="col-span-2 bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-xs text-right font-semibold focus:ring-2 focus:ring-purple-500 focus:outline-none">
+              <button type="button" onclick="quickAddVarietyToGroup('${escapeHtml(group.id)}')" class="col-span-3 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold py-1.5 px-2 rounded-lg transition cursor-pointer">
+                + Add
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function quickAddVarietyToGroup(groupId) {
+      const group = appState.itemGroups.find(g => g.id === groupId);
+      if (!group) return;
+
+      const nameEl = document.getElementById(`quick-var-name-${groupId}`);
+      const stockEl = document.getElementById(`quick-var-stock-${groupId}`);
+      const baseEl = document.getElementById(`quick-var-base-${groupId}`);
+
+      const vName = nameEl ? nameEl.value.trim() : '';
+      if (!vName) {
+        showToast('Enter a variety name to add.', 'warning');
+        if (nameEl) nameEl.focus();
+        return;
+      }
+
+      const stockVal = toNonNegInt(stockEl ? stockEl.value : 0, 0);
+      const baseVal = toNonNegInt(baseEl ? baseEl.value : 0, 0);
+
+      group.varieties.push({
+        id: `var-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        name: vName,
+        stock: stockVal,
+        baseStock: baseVal
+      });
+
+      saveState();
+      rebuildAllDynamicGridsAndFilters();
+      refreshAllViews();
+      showToast(`Added variety "${vName}" to ${group.name}.`, 'success');
+    }
+
+    function openEditGroupModal(groupId) {
+      const group = appState.itemGroups.find(g => g.id === groupId);
+      if (!group) return;
+      document.getElementById('edit-group-id').value = group.id;
+      document.getElementById('edit-group-name-input').value = group.name;
+      document.getElementById('edit-group-modal').classList.remove('hidden');
+    }
+
+    function closeEditGroupModal() {
+      document.getElementById('edit-group-modal').classList.add('hidden');
+    }
+
+    function saveEditedGroupName() {
+      const groupId = document.getElementById('edit-group-id').value;
+      const newName = document.getElementById('edit-group-name-input').value.trim();
+      if (!newName) {
+        showToast('Item name cannot be empty.', 'warning');
+        return;
+      }
+      const group = appState.itemGroups.find(g => g.id === groupId);
+      if (group) {
+        group.name = newName;
+        saveState();
+        rebuildAllDynamicGridsAndFilters();
+        refreshAllViews();
+        showToast(`Renamed item to "${newName}".`, 'success');
+      }
+      closeEditGroupModal();
+    }
+
+    function confirmDeleteGroup(groupId) {
+      const group = appState.itemGroups.find(g => g.id === groupId);
+      if (!group) return;
+      openConfirmModal(
+        `Delete "${group.name}"?`,
+        `This will permanently delete "${group.name}" and all ${group.varieties.length} varieties inside it.`,
+        () => {
+          group.varieties.forEach(v => {
+            LORRIES.forEach(l => {
+              if (appState.activeLorryLoads[l]) delete appState.activeLorryLoads[l][v.id];
+            });
+          });
+          appState.itemGroups = appState.itemGroups.filter(g => g.id !== groupId);
+          saveState();
+          rebuildAllDynamicGridsAndFilters();
+          refreshAllViews();
+          showToast(`Deleted "${group.name}".`, 'info');
+        }
+      );
+    }
+
+    function openEditVarietyModal(groupId, varId) {
+      const group = appState.itemGroups.find(g => g.id === groupId);
+      const variety = group?.varieties.find(v => v.id === varId);
+      if (!variety) return;
+
+      document.getElementById('edit-var-group-id').value = groupId;
+      document.getElementById('edit-var-id').value = varId;
+      document.getElementById('edit-var-name').value = variety.name;
+      document.getElementById('edit-var-stock').value = toNonNegInt(variety.stock, 0);
+      document.getElementById('edit-var-base').value = toNonNegInt(variety.baseStock, 0);
+      document.getElementById('edit-variety-modal').classList.remove('hidden');
+    }
+
+    function closeEditVarietyModal() {
+      document.getElementById('edit-variety-modal').classList.add('hidden');
+    }
+
+    function saveEditedVariety() {
+      const groupId = document.getElementById('edit-var-group-id').value;
+      const varId = document.getElementById('edit-var-id').value;
+      const newName = document.getElementById('edit-var-name').value.trim();
+      const newStock = toNonNegInt(document.getElementById('edit-var-stock').value, 0);
+      const newBase = toNonNegInt(document.getElementById('edit-var-base').value, 0);
+
+      if (!newName) {
+        showToast('Variety name cannot be empty.', 'warning');
+        return;
+      }
+      const group = appState.itemGroups.find(g => g.id === groupId);
+      const variety = group?.varieties.find(v => v.id === varId);
+      if (variety) {
+        variety.name = newName;
+        variety.stock = newStock;
+        variety.baseStock = newBase;
+        saveState();
+        rebuildAllDynamicGridsAndFilters();
+        refreshAllViews();
+        showToast(`Updated "${group.name} - ${newName}".`, 'success');
+      }
+      closeEditVarietyModal();
+    }
+
+    function confirmDeleteVariety(groupId, varId) {
+      const group = appState.itemGroups.find(g => g.id === groupId);
+      const variety = group?.varieties.find(v => v.id === varId);
+      if (!variety) return;
+
+      openConfirmModal(
+        `Delete Variety "${variety.name}"?`,
+        `Remove "${group.name} - ${variety.name}" from the storehouse catalog?`,
+        () => {
+          group.varieties = group.varieties.filter(v => v.id !== varId);
+          LORRIES.forEach(l => {
+            if (appState.activeLorryLoads[l]) delete appState.activeLorryLoads[l][varId];
+          });
+          saveState();
+          rebuildAllDynamicGridsAndFilters();
+          refreshAllViews();
+          showToast(`Deleted variety "${variety.name}".`, 'info');
+        }
+      );
+    }
+
+    function exportCatalogJSON() {
+      const blob = new Blob([JSON.stringify(appState.itemGroups, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `items_varieties_catalog_${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Items & Varieties JSON backup downloaded.', 'success');
+    }
+
+    function importCatalogJSON(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (Array.isArray(parsed) && parsed.length > 0 && Array.isArray(parsed[0].varieties)) {
+            appState.itemGroups = parsed;
+            saveState();
+            rebuildAllDynamicGridsAndFilters();
+            refreshAllViews();
+            showToast('Items & Varieties catalog restored from JSON!', 'success');
+          } else {
+            showToast('Invalid catalog JSON format.', 'error');
+          }
+        } catch (err) {
+          showToast('Failed to parse JSON file.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    // =========================================================================
+    // 5. DASHBOARD: 20% LOW STOCK WARNINGS, KPIS & 3-LORRY CARDS
+    // =========================================================================
+    function getLowStockItems() {
+      return getAllVarietiesFlat().filter(item => isVarietyLowStock(item.stock, item.baseStock));
+    }
+
+    function updateKPIsAndWarnings() {
+      const allItems = getAllVarietiesFlat();
+      const lowItems = getLowStockItems();
+      const banner = document.getElementById('low-stock-banner');
+      const grid = document.getElementById('low-stock-grid');
+      const headerPill = document.getElementById('header-warning-pill');
+      const headerCount = document.getElementById('header-warning-count');
+
+      if (lowItems.length > 0) {
+        banner.classList.remove('hidden');
+        headerPill.classList.remove('hidden');
+        headerPill.classList.add('flex');
+        headerCount.textContent = `${lowItems.length} Variety${lowItems.length > 1 ? 's' : ''} < 20%`;
+
+        grid.innerHTML = lowItems.map(item => {
+          const pct = item.baseStock > 0 ? Math.round((item.stock / item.baseStock) * 100) : 0;
+          const threshold = Math.ceil(item.baseStock * 0.20);
+          return `
+            <div class="bg-white border border-rose-200 rounded-xl p-3 shadow-xs flex flex-col justify-between">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-rose-100 text-rose-800 truncate">${escapeHtml(item.category)}</span>
+                <span class="text-xs font-extrabold text-rose-600 shrink-0">${pct}% left</span>
+              </div>
+              <div class="mt-1.5 font-bold text-slate-900 text-sm">${escapeHtml(item.varietyName)}</div>
+              <div class="mt-2 flex items-center justify-between text-xs text-slate-600">
+                <span>Store: <strong class="text-rose-700">${item.stock}</strong> / ${item.baseStock}</span>
+                <span>Alert &le; ${threshold}</span>
+              </div>
+              <div class="w-full bg-rose-100 h-1.5 rounded-full mt-1.5 overflow-hidden">
+                <div class="bg-rose-600 h-full rounded-full" style="width: ${Math.min(100, Math.max(0, pct))}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        banner.classList.add('hidden');
+        headerPill.classList.add('hidden');
+        headerPill.classList.remove('flex');
+      }
+
+      const totalStoreStock = allItems.reduce((sum, i) => sum + i.stock, 0);
+      document.getElementById('kpi-store-stock').textContent = totalStoreStock.toLocaleString();
+      const countLabel = document.getElementById('kpi-store-variety-count');
+      if (countLabel) countLabel.textContent = `units across ${allItems.length} varieties`;
+
+      const lorryTotals = {};
+      let grandActiveLorry = 0;
+      LORRIES.forEach(l => {
+        const activeMap = appState.activeLorryLoads[l] || {};
+        const sum = Object.values(activeMap).reduce((a, b) => a + toNonNegInt(b, 0), 0);
+        lorryTotals[l] = sum;
+        grandActiveLorry += sum;
+      });
+      document.getElementById('kpi-active-lorry').textContent = grandActiveLorry.toLocaleString();
+      document.getElementById('kpi-lorry-breakdown').textContent =
+        `Kuru: ${lorryTotals.Kurunegala} | Ibba: ${lorryTotals.Ibbagamuwa} | Mawa: ${lorryTotals.Mawathagama}`;
+
+      let totalSold = 0;
+      let netVar = 0;
+      LORRIES.forEach(l => {
+        const st = appState.lorryStats[l] || { sold: 0, variance: 0 };
+        totalSold += Number(st.sold) || 0;
+        netVar += Number(st.variance) || 0;
+      });
+      document.getElementById('kpi-total-sales').textContent = totalSold.toLocaleString();
+
+      const varEl = document.getElementById('kpi-net-variance');
+      const varBadge = document.getElementById('kpi-variance-badge');
+      varEl.textContent = netVar > 0 ? `+${netVar}` : `${netVar}`;
+      if (netVar < 0) {
+        varEl.className = 'text-2xl sm:text-3xl font-extrabold text-rose-600';
+        varBadge.className = 'bg-rose-100 text-rose-700 text-xs font-bold px-2.5 py-1 rounded-lg';
+        varBadge.textContent = 'Shortage (අඩුයි)';
+      } else if (netVar > 0) {
+        varEl.className = 'text-2xl sm:text-3xl font-extrabold text-amber-600';
+        varBadge.className = 'bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-1 rounded-lg';
+        varBadge.textContent = 'Excess (වැඩියි)';
+      } else {
+        varEl.className = 'text-2xl sm:text-3xl font-extrabold text-emerald-600';
+        varBadge.className = 'bg-emerald-100 text-emerald-700 text-xs font-bold px-2.5 py-1 rounded-lg';
+        varBadge.textContent = 'Balanced (0)';
+      }
+    }
+
+    function render3LorryCards() {
+      const themes = {
+        Kurunegala: { badge: 'bg-blue-100 text-blue-800', btn: 'bg-blue-600 hover:bg-blue-700' },
+        Ibbagamuwa: { badge: 'bg-teal-100 text-teal-800', btn: 'bg-teal-600 hover:bg-teal-700' },
+        Mawathagama: { badge: 'bg-purple-100 text-purple-800', btn: 'bg-purple-600 hover:bg-purple-700' }
+      };
+
+      LORRIES.forEach(lorry => {
+        const card = document.getElementById(`lorry-card-${lorry}`);
+        if (!card) return;
+        const activeObj = appState.activeLorryLoads[lorry] || {};
+        const activeQty = Object.values(activeObj).reduce((a, b) => a + toNonNegInt(b, 0), 0);
+        const activeSkus = Object.values(activeObj).filter(q => toNonNegInt(q, 0) > 0).length;
+        const stats = appState.lorryStats[lorry] || { loaded: 0, sold: 0, unloaded: 0, variance: 0 };
+        const t = themes[lorry];
+
+        const v = Number(stats.variance) || 0;
+        const varText = v === 0
+          ? `<span class="text-emerald-600 font-bold">0 (OK)</span>`
+          : v < 0
+            ? `<span class="text-rose-600 font-bold">${v} (Short)</span>`
+            : `<span class="text-amber-600 font-bold">+${v} (Excess)</span>`;
+
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">🚚</span>
+                <h3 class="font-bold text-slate-900 text-base">${lorry} Lorry</h3>
+              </div>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full ${t.badge}">
+                ${activeQty > 0 ? `${activeQty} units active` : 'Empty / Ready'}
+              </span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-3 bg-slate-50 p-2.5 rounded-xl text-center text-xs">
+              <div>
+                <div class="text-slate-400">Active Load</div>
+                <div class="font-bold text-slate-800 text-sm">${activeQty} <span class="text-[10px] font-normal">(${activeSkus} vars)</span></div>
+              </div>
+              <div>
+                <div class="text-slate-400">Total Sold</div>
+                <div class="font-bold text-indigo-700 text-sm">${Number(stats.sold) || 0}</div>
+              </div>
+              <div>
+                <div class="text-slate-400">Variance</div>
+                <div class="text-sm">${varText}</div>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 mt-3">
+            <button type="button" onclick="quickJumpLorry('load', '${lorry}')" class="flex-1 text-xs font-semibold py-2 px-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 transition cursor-pointer">
+              + Load
+            </button>
+            <button type="button" onclick="quickJumpLorry('unload', '${lorry}')" class="flex-1 text-xs font-semibold py-2 px-3 rounded-xl ${t.btn} text-white transition cursor-pointer">
+              Unload &amp; Check
+            </button>
+          </div>
+        `;
+      });
+    }
+
+    function quickJumpLorry(mode, lorry) {
+      if (mode === 'load') {
+        selectLoadLorry(lorry);
+        switchTab('lorry-load');
+      } else {
+        selectUnloadLorry(lorry);
+        switchTab('lorry-unload');
+      }
+    }
+
+    // =========================================================================
+    // 6. CHART.JS VISUALIZATIONS (WITH DEFENSIVE AVAILABILITY CHECK)
+    // =========================================================================
+    function renderCharts() {
+      if (typeof Chart === 'undefined') {
+        return;
+      }
+
+      const allFlat = getAllVarietiesFlat();
+      const groupFilterEl = document.getElementById('chart-category-filter');
+      const groupFilter = groupFilterEl ? groupFilterEl.value : 'ALL';
+      const filteredItems = groupFilter === 'ALL'
+        ? allFlat
+        : allFlat.filter(i => i.groupId === groupFilter);
+
+      const labels = filteredItems.map(i => groupFilter === 'ALL' ? i.name : i.varietyName);
+      const stockData = filteredItems.map(i => i.stock);
+      const thresholdData = filteredItems.map(i => i.baseStock > 0 ? Math.ceil(i.baseStock * 0.20) : 0);
+      const barColors = filteredItems.map(i =>
+        isVarietyLowStock(i.stock, i.baseStock) ? 'rgba(225, 29, 72, 0.85)' : 'rgba(16, 185, 129, 0.85)'
+      );
+
+      const canvas1 = document.getElementById('storeStockChart');
+      if (canvas1) {
+        const ctx1 = canvas1.getContext('2d');
+        if (storeStockChartInstance) storeStockChartInstance.destroy();
+        storeStockChartInstance = new Chart(ctx1, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [
+              {
+                label: 'Current Storehouse Stock',
+                data: stockData,
+                backgroundColor: barColors,
+                borderRadius: 6
+              },
+              {
+                label: '20% Warning Threshold',
+                data: thresholdData,
+                type: 'line',
+                borderColor: '#f59e0b',
+                backgroundColor: '#f59e0b',
+                borderWidth: 2,
+                borderDash: [5, 5],
+                pointRadius: 2.5,
+                fill: false
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } }
+            },
+            scales: {
+              x: { ticks: { font: { size: 9 }, maxRotation: 50, minRotation: 35 } },
+              y: { beginAtZero: true, ticks: { font: { size: 11 } } }
+            }
+          }
+        });
+      }
+
+      const canvas2 = document.getElementById('lorryPerformanceChart');
+      if (canvas2) {
+        const ctx2 = canvas2.getContext('2d');
+        if (lorryPerfChartInstance) lorryPerfChartInstance.destroy();
+        lorryPerfChartInstance = new Chart(ctx2, {
+          type: 'bar',
+          data: {
+            labels: LORRIES,
+            datasets: [
+              {
+                label: 'Total Loaded',
+                data: LORRIES.map(l => Number(appState.lorryStats[l]?.loaded) || 0),
+                backgroundColor: 'rgba(59, 130, 246, 0.85)',
+                borderRadius: 6
+              },
+              {
+                label: 'Sold',
+                data: LORRIES.map(l => Number(appState.lorryStats[l]?.sold) || 0),
+                backgroundColor: 'rgba(99, 102, 241, 0.85)',
+                borderRadius: 6
+              },
+              {
+                label: 'Unloaded (Returned)',
+                data: LORRIES.map(l => Number(appState.lorryStats[l]?.unloaded) || 0),
+                backgroundColor: 'rgba(16, 185, 129, 0.85)',
+                borderRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } }
+            },
+            scales: {
+              y: { beginAtZero: true }
+            }
+          }
+        });
+      }
+
+      const canvas3 = document.getElementById('varianceChart');
+      if (canvas3) {
+        const varFilterEl = document.getElementById('variance-lorry-filter');
+        const varFilter = varFilterEl ? varFilterEl.value : 'ALL';
+        const itemVarMap = {};
+        allFlat.forEach(i => { itemVarMap[i.name] = 0; });
+
+        appState.logs.forEach(log => {
+          if (log.type === 'LORRY_UNLOAD' && Array.isArray(log.lineItems)) {
+            if (varFilter === 'ALL' || log.ref === varFilter) {
+              log.lineItems.forEach(li => {
+                if (Object.prototype.hasOwnProperty.call(itemVarMap, li.name)) {
+                  itemVarMap[li.name] += Number(li.variance) || 0;
+                }
+              });
+            }
+          }
+        });
+
+        const varLabels = Object.keys(itemVarMap);
+        const varValues = Object.values(itemVarMap);
+        const varColors = varValues.map(v =>
+          v < 0 ? 'rgba(225, 29, 72, 0.85)' : v > 0 ? 'rgba(245, 158, 11, 0.85)' : 'rgba(148, 163, 184, 0.35)'
+        );
+
+        const ctx3 = canvas3.getContext('2d');
+        if (varianceChartInstance) varianceChartInstance.destroy();
+        varianceChartInstance = new Chart(ctx3, {
+          type: 'bar',
+          data: {
+            labels: varLabels,
+            datasets: [{
+              label: 'Net Variance (Unloaded - Expected)',
+              data: varValues,
+              backgroundColor: varColors,
+              borderRadius: 5
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { font: { size: 9 }, maxRotation: 50, minRotation: 35 } },
+              y: { suggestedMin: -5, suggestedMax: 5, ticks: { stepSize: 1 } }
+            }
+          }
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7. BULK HIERARCHICAL ENTRY GRIDS (COMPANY IN, LORRY LOAD, STORE UNLOAD)
+    // =========================================================================
+    function renderBulkGrid(containerId, prefix) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+
+      container.innerHTML = appState.itemGroups.map(group => {
+        const rowsHtml = group.varieties.map(v => {
+          const stockVal = toNonNegInt(v.stock, 0);
+          const baseVal = toNonNegInt(v.baseStock, 0);
+          const isLow = isVarietyLowStock(stockVal, baseVal);
+          const badgeClass = isLow
+            ? 'bg-rose-100 text-rose-700 font-bold'
+            : 'bg-slate-100 text-slate-600';
+
+          return `
+            <div class="flex items-center justify-between py-2 border-b border-slate-100 last:border-b-0 gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="text-xs sm:text-sm font-semibold text-slate-800 truncate">${escapeHtml(v.name)}</div>
+                <span data-stock-badge="${escapeHtml(v.id)}" class="inline-block text-[11px] px-1.5 py-0.5 rounded ${badgeClass}">
+                  Store: ${stockVal}
+                </span>
+              </div>
+              <input
+                type="number"
+                min="0"
+                placeholder="0"
+                data-prefix="${escapeHtml(prefix)}"
+                data-item-id="${escapeHtml(v.id)}"
+                oninput="updateBulkTotal('${escapeHtml(prefix)}')"
+                class="bulk-input-${escapeHtml(prefix)} w-20 sm:w-24 text-right font-bold text-sm bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+              />
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="bg-slate-50/70 border border-slate-200/90 rounded-2xl p-4">
+            <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-200">
+              <span class="text-xs font-extrabold uppercase tracking-wider text-slate-800 bg-white px-2.5 py-1 rounded-lg border border-slate-200 truncate">
+                ${escapeHtml(group.name)}
+              </span>
+              <span class="text-[11px] text-slate-400 font-medium shrink-0">${group.varieties.length} varieties</span>
+            </div>
+            <div>${rowsHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateStockBadgesInGrids() {
+      getAllVarietiesFlat().forEach(item => {
+        const isLow = isVarietyLowStock(item.stock, item.baseStock);
+        document.querySelectorAll(`[data-stock-badge="${item.id}"]`).forEach(el => {
+          el.textContent = `Store: ${item.stock}`;
+          el.className = isLow
+            ? 'inline-block text-[11px] px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 font-bold'
+            : 'inline-block text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600';
+        });
+      });
+    }
+
+    function updateBulkTotal(prefix) {
+      let total = 0;
+      document.querySelectorAll(`.bulk-input-${prefix}`).forEach(inp => {
+        total += toNonNegInt(inp.value, 0);
+      });
+      const totalEl = document.getElementById(`${prefix}-total`);
+      if (totalEl) totalEl.textContent = total.toLocaleString();
+    }
+
+    function clearEntryInputs(prefix) {
+      document.querySelectorAll(`.bulk-input-${prefix}`).forEach(inp => {
+        inp.value = '';
+      });
+      updateBulkTotal(prefix);
+    }
+
+    // =========================================================================
+    // 8. SUBMIT HANDLERS: COMPANY IN, LORRY LOAD, LORRY UNLOAD, STORE UNLOAD
+    // =========================================================================
+
+    // A. COMPANY IN (Storehouse Loading)
+    function submitCompanyIn() {
+      const date = document.getElementById('company-in-date').value || new Date().toISOString().split('T')[0];
+      const ref = document.getElementById('company-in-ref').value.trim() || 'Company Delivery';
+      const updateBase = document.getElementById('company-update-base').checked;
+
+      const entered = [];
+      document.querySelectorAll('.bulk-input-company-in').forEach(inp => {
+        const qty = toNonNegInt(inp.value, 0);
+        if (qty > 0) {
+          const found = findVarietyById(inp.dataset.itemId);
+          if (found) {
+            const currentStock = toNonNegInt(found.variety.stock, 0);
+            const currentBase = toNonNegInt(found.variety.baseStock, 0);
+            found.variety.stock = currentStock + qty;
+            if (updateBase && found.variety.stock > currentBase) {
+              found.variety.baseStock = found.variety.stock;
+            }
+            entered.push({
+              id: found.variety.id,
+              category: found.group.name,
+              name: `${found.group.name} - ${found.variety.name}`,
+              qty
+            });
+          }
+        }
+      });
+
+      if (entered.length === 0) {
+        showToast('Please enter at least one variety quantity.', 'warning');
+        return;
+      }
+
+      const totalQty = entered.reduce((s, i) => s + i.qty, 0);
+      appState.logs.unshift({
+        id: Date.now(),
+        timestamp: new Date().toLocaleString(),
+        date,
+        type: 'COMPANY_IN',
+        ref,
+        itemName: `${entered.length} Variety(s)`,
+        details: entered.map(e => `${e.name}: +${e.qty}`).join(', '),
+        totalQty,
+        variance: null
+      });
+
+      saveState();
+      clearEntryInputs('company-in');
+      refreshAllViews();
+      showToast(`Storehouse loaded with ${totalQty} units (${entered.length} varieties).`, 'success');
+
+      postToGoogleSheet({
+        action: 'COMPANY_IN',
+        date,
+        ref,
+        items: entered,
+        masterStock: getAllVarietiesFlat()
+      });
+    }
+
+    // B. LORRY LOADING
+    function selectLoadLorry(lorry) {
+      if (!LORRIES.includes(lorry)) return;
+      selectedLoadLorry = lorry;
+      document.getElementById('lorry-load-selected-label').textContent = lorry;
+      document.querySelectorAll('.load-lorry-btn').forEach(btn => {
+        if (btn.dataset.loadLorry === lorry) {
+          btn.className = 'load-lorry-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer bg-blue-600 text-white shadow-sm';
+        } else {
+          btn.className = 'load-lorry-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer text-slate-700 hover:text-slate-900';
+        }
+      });
+      updateExistingLorryNotice();
+    }
+
+    function updateExistingLorryNotice() {
+      const notice = document.getElementById('lorry-existing-load-notice');
+      const text = document.getElementById('lorry-existing-load-text');
+      if (!notice || !text) return;
+      const activeObj = appState.activeLorryLoads[selectedLoadLorry] || {};
+      const activeTotal = Object.values(activeObj).reduce((a, b) => a + toNonNegInt(b, 0), 0);
+
+      if (activeTotal > 0) {
+        notice.classList.remove('hidden');
+        text.innerHTML = `<strong>${escapeHtml(selectedLoadLorry)} Lorry</strong> currently has <strong>${activeTotal} units</strong> loaded on route.`;
+      } else {
+        notice.classList.add('hidden');
+      }
+    }
+
+    function submitLorryLoad() {
+      const date = document.getElementById('lorry-load-date').value || new Date().toISOString().split('T')[0];
+      const note = document.getElementById('lorry-load-note').value.trim() || '-';
+
+      const entered = [];
+      let overStockError = null;
+
+      document.querySelectorAll('.bulk-input-lorry-load').forEach(inp => {
+        const qty = toNonNegInt(inp.value, 0);
+        if (qty > 0) {
+          const found = findVarietyById(inp.dataset.itemId);
+          if (found) {
+            const avail = toNonNegInt(found.variety.stock, 0);
+            if (qty > avail) {
+              overStockError = `${found.group.name} - ${found.variety.name}: Requested ${qty}, but only ${avail} in Storehouse!`;
+            }
+            entered.push({ group: found.group, variety: found.variety, qty });
+          }
+        }
+      });
+
+      if (overStockError) {
+        showToast(overStockError, 'error');
+        return;
+      }
+
+      if (entered.length === 0) {
+        showToast('Please enter quantities to load onto the lorry.', 'warning');
+        return;
+      }
+
+      if (!appState.activeLorryLoads[selectedLoadLorry]) {
+        appState.activeLorryLoads[selectedLoadLorry] = {};
+      }
+
+      const payloadItems = [];
+      let totalQty = 0;
+
+      entered.forEach(({ group, variety, qty }) => {
+        variety.stock = toNonNegInt(variety.stock, 0) - qty;
+        appState.activeLorryLoads[selectedLoadLorry][variety.id] =
+          toNonNegInt(appState.activeLorryLoads[selectedLoadLorry][variety.id], 0) + qty;
+        totalQty += qty;
+        payloadItems.push({
+          id: variety.id,
+          category: group.name,
+          name: `${group.name} - ${variety.name}`,
+          qty
+        });
+      });
+
+      appState.lorryStats[selectedLoadLorry].loaded =
+        (Number(appState.lorryStats[selectedLoadLorry].loaded) || 0) + totalQty;
+
+      appState.logs.unshift({
+        id: Date.now(),
+        timestamp: new Date().toLocaleString(),
+        date,
+        type: 'LORRY_LOAD',
+        ref: selectedLoadLorry,
+        itemName: `${payloadItems.length} Variety(s)`,
+        details: payloadItems.map(e => `${e.name}: ${e.qty}`).join(', '),
+        totalQty,
+        variance: null
+      });
+
+      saveState();
+      clearEntryInputs('lorry-load');
+      refreshAllViews();
+      showToast(`Loaded ${totalQty} units onto ${selectedLoadLorry} Lorry.`, 'success');
+
+      postToGoogleSheet({
+        action: 'LORRY_LOAD',
+        date,
+        lorry: selectedLoadLorry,
+        note,
+        items: payloadItems,
+        masterStock: getAllVarietiesFlat()
+      });
+    }
+
+    // C. LORRY UNLOADING & SALES RECONCILIATION
+    function selectUnloadLorry(lorry) {
+      if (!LORRIES.includes(lorry)) return;
+      selectedUnloadLorry = lorry;
+      document.querySelectorAll('.unload-lorry-btn').forEach(btn => {
+        if (btn.dataset.unloadLorry === lorry) {
+          btn.className = 'unload-lorry-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer bg-indigo-600 text-white shadow-sm';
+        } else {
+          btn.className = 'unload-lorry-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer text-slate-700 hover:text-slate-900';
+        }
+      });
+      renderLorryUnloadTable();
+    }
+
+    function renderLorryUnloadTable() {
+      const tbody = document.getElementById('lorry-unload-tbody');
+      if (!tbody) return;
+      const activeObj = appState.activeLorryLoads[selectedUnloadLorry] || {};
+      const allFlat = getAllVarietiesFlat();
+      const loadedItems = allFlat.filter(i => toNonNegInt(activeObj[i.id], 0) > 0);
+
+      if (loadedItems.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="px-4 py-8 text-center text-slate-500">
+              <div class="font-semibold text-slate-700 mb-1">No active load recorded for ${escapeHtml(selectedUnloadLorry)} Lorry.</div>
+              <div class="text-xs">Go to "Lorry Loading (3 Lorries)" tab first to load goods onto ${escapeHtml(selectedUnloadLorry)}.</div>
+            </td>
+          </tr>
+        `;
+        recalcReconTotals();
+        return;
+      }
+
+      tbody.innerHTML = loadedItems.map(item => {
+        const loadedQty = toNonNegInt(activeObj[item.id], 0);
+        return `
+          <tr class="hover:bg-slate-50/80" data-recon-row="${escapeHtml(item.id)}" data-loaded="${loadedQty}">
+            <td class="px-4 py-2.5 text-xs font-semibold text-slate-500">${escapeHtml(item.category)}</td>
+            <td class="px-4 py-2.5 font-bold text-slate-800">${escapeHtml(item.varietyName)}</td>
+            <td class="px-4 py-2.5 text-right font-extrabold text-blue-700">${loadedQty}</td>
+            <td class="px-4 py-2.5 text-center">
+              <input type="number" min="0" value="0" oninput="recalcReconRow('${escapeHtml(item.id)}')"
+                class="recon-unloaded w-24 text-center font-bold bg-emerald-50/60 border border-emerald-300 rounded-xl px-2 py-1.5 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+            </td>
+            <td class="px-4 py-2.5 text-center">
+              <input type="number" min="0" value="0" oninput="recalcReconRow('${escapeHtml(item.id)}')"
+                class="recon-sold w-24 text-center font-bold bg-indigo-50/60 border border-indigo-300 rounded-xl px-2 py-1.5 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+            </td>
+            <td class="px-4 py-2.5 text-right font-semibold text-slate-600 recon-expected">${loadedQty}</td>
+            <td class="px-4 py-2.5 text-center recon-variance">
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700">-${loadedQty} (අඩුයි)</span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      recalcReconTotals();
+    }
+
+    function recalcReconRow(itemId) {
+      const row = document.querySelector(`[data-recon-row="${itemId}"]`);
+      if (!row) return;
+      const loaded = toNonNegInt(row.dataset.loaded, 0);
+      const unloaded = toNonNegInt(row.querySelector('.recon-unloaded').value, 0);
+      const sold = toNonNegInt(row.querySelector('.recon-sold').value, 0);
+
+      const expectedReturn = loaded - sold;
+      const variance = unloaded - expectedReturn;
+
+      row.querySelector('.recon-expected').textContent = expectedReturn;
+
+      const varCell = row.querySelector('.recon-variance');
+      if (variance === 0) {
+        varCell.innerHTML = `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">0 (OK)</span>`;
+      } else if (variance < 0) {
+        varCell.innerHTML = `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700">${variance} (අඩුයි)</span>`;
+      } else {
+        varCell.innerHTML = `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">+${variance} (වැඩියි)</span>`;
+      }
+
+      recalcReconTotals();
+    }
+
+    function autoFillExpectedUnloads() {
+      document.querySelectorAll('[data-recon-row]').forEach(row => {
+        const loaded = toNonNegInt(row.dataset.loaded, 0);
+        const sold = toNonNegInt(row.querySelector('.recon-sold').value, 0);
+        const expected = Math.max(0, loaded - sold);
+        row.querySelector('.recon-unloaded').value = expected;
+        recalcReconRow(row.dataset.reconRow);
+      });
+      showToast('Auto-filled unloaded quantities based on Sales.', 'info');
+    }
+
+    function recalcReconTotals() {
+      let tLoaded = 0, tUnloaded = 0, tSold = 0, tExpected = 0, tVar = 0;
+      document.querySelectorAll('[data-recon-row]').forEach(row => {
+        const loaded = toNonNegInt(row.dataset.loaded, 0);
+        const unloaded = toNonNegInt(row.querySelector('.recon-unloaded').value, 0);
+        const sold = toNonNegInt(row.querySelector('.recon-sold').value, 0);
+        const expected = loaded - sold;
+        const variance = unloaded - expected;
+
+        tLoaded += loaded;
+        tUnloaded += unloaded;
+        tSold += sold;
+        tExpected += expected;
+        tVar += variance;
+      });
+
+      document.getElementById('recon-total-loaded').textContent = tLoaded;
+      document.getElementById('recon-total-unloaded').textContent = tUnloaded;
+      document.getElementById('recon-total-sold').textContent = tSold;
+      document.getElementById('recon-total-expected').textContent = tExpected;
+
+      const tVarEl = document.getElementById('recon-total-variance');
+      if (tVar === 0) {
+        tVarEl.innerHTML = `<span class="text-emerald-700">0 (Balanced)</span>`;
+      } else if (tVar < 0) {
+        tVarEl.innerHTML = `<span class="text-rose-600">${tVar} (Shortage)</span>`;
+      } else {
+        tVarEl.innerHTML = `<span class="text-amber-600">+${tVar} (Excess)</span>`;
+      }
+    }
+
+    function submitLorryUnload() {
+      const rows = document.querySelectorAll('[data-recon-row]');
+      if (rows.length === 0) {
+        showToast(`No active load on ${selectedUnloadLorry} to unload.`, 'warning');
+        return;
+      }
+
+      const date = document.getElementById('lorry-unload-date').value || new Date().toISOString().split('T')[0];
+      const lineItems = [];
+      let totalUnloaded = 0;
+      let totalSold = 0;
+      let totalVariance = 0;
+
+      rows.forEach(row => {
+        const itemId = row.dataset.reconRow;
+        const found = findVarietyById(itemId);
+        const loaded = toNonNegInt(row.dataset.loaded, 0);
+        const unloaded = toNonNegInt(row.querySelector('.recon-unloaded').value, 0);
+        const sold = toNonNegInt(row.querySelector('.recon-sold').value, 0);
+        const expected = loaded - sold;
+        const variance = unloaded - expected;
+
+        if (found) {
+          found.variety.stock = toNonNegInt(found.variety.stock, 0) + unloaded;
+          if (appState.activeLorryLoads[selectedUnloadLorry]) {
+            delete appState.activeLorryLoads[selectedUnloadLorry][itemId];
+          }
+
+          totalUnloaded += unloaded;
+          totalSold += sold;
+          totalVariance += variance;
+
+          lineItems.push({
+            id: found.variety.id,
+            category: found.group.name,
+            name: `${found.group.name} - ${found.variety.name}`,
+            loaded,
+            unloaded,
+            sold,
+            expected,
+            variance
+          });
+        }
+      });
+
+      const st = appState.lorryStats[selectedUnloadLorry];
+      st.unloaded = (Number(st.unloaded) || 0) + totalUnloaded;
+      st.sold = (Number(st.sold) || 0) + totalSold;
+      st.variance = (Number(st.variance) || 0) + totalVariance;
+
+      appState.logs.unshift({
+        id: Date.now(),
+        timestamp: new Date().toLocaleString(),
+        date,
+        type: 'LORRY_UNLOAD',
+        ref: selectedUnloadLorry,
+        itemName: `${lineItems.length} Variety(s) Reconciled`,
+        details: `Sold: ${totalSold} | Unloaded to Store: ${totalUnloaded}`,
+        lineItems,
+        variance: totalVariance
+      });
+
+      saveState();
+      renderLorryUnloadTable();
+      refreshAllViews();
+
+      const varMsg = totalVariance === 0
+        ? 'Perfectly balanced (0 variance)!'
+        : totalVariance < 0
+          ? `Shortage detected: ${totalVariance} units.`
+          : `Excess detected: +${totalVariance} units.`;
+
+      showToast(`${selectedUnloadLorry} unloaded (${totalUnloaded} back to store). ${varMsg}`, totalVariance < 0 ? 'warning' : 'success');
+
+      postToGoogleSheet({
+        action: 'LORRY_UNLOAD',
+        date,
+        lorry: selectedUnloadLorry,
+        items: lineItems,
+        masterStock: getAllVarietiesFlat()
+      });
+    }
+
+    // D. STOREHOUSE UNLOADING
+    function submitStoreUnload() {
+      const date = document.getElementById('store-unload-date').value || new Date().toISOString().split('T')[0];
+      const reason = document.getElementById('store-unload-reason').value;
+      const note = document.getElementById('store-unload-note').value.trim() || '-';
+
+      const entered = [];
+      let overStockError = null;
+
+      document.querySelectorAll('.bulk-input-store-unload').forEach(inp => {
+        const qty = toNonNegInt(inp.value, 0);
+        if (qty > 0) {
+          const found = findVarietyById(inp.dataset.itemId);
+          if (found) {
+            const avail = toNonNegInt(found.variety.stock, 0);
+            if (qty > avail) {
+              overStockError = `${found.group.name} - ${found.variety.name}: Cannot unload ${qty}, only ${avail} in store!`;
+            }
+            entered.push({ group: found.group, variety: found.variety, qty });
+          }
+        }
+      });
+
+      if (overStockError) {
+        showToast(overStockError, 'error');
+        return;
+      }
+
+      if (entered.length === 0) {
+        showToast('Please enter at least one variety quantity to unload.', 'warning');
+        return;
+      }
+
+      const payloadItems = [];
+      let totalQty = 0;
+
+      entered.forEach(({ group, variety, qty }) => {
+        variety.stock = toNonNegInt(variety.stock, 0) - qty;
+        totalQty += qty;
+        payloadItems.push({
+          id: variety.id,
+          category: group.name,
+          name: `${group.name} - ${variety.name}`,
+          qty
+        });
+      });
+
+      appState.logs.unshift({
+        id: Date.now(),
+        timestamp: new Date().toLocaleString(),
+        date,
+        type: 'STORE_UNLOAD',
+        ref: reason,
+        itemName: `${payloadItems.length} Variety(s)`,
+        details: payloadItems.map(e => `${e.name}: -${e.qty}`).join(', '),
+        totalQty,
+        variance: null
+      });
+
+      saveState();
+      clearEntryInputs('store-unload');
+      refreshAllViews();
+      showToast(`Storehouse unloaded ${totalQty} units (${reason}).`, 'success');
+
+      postToGoogleSheet({
+        action: 'STORE_UNLOAD',
+        date,
+        reason,
+        note,
+        items: payloadItems,
+        masterStock: getAllVarietiesFlat()
+      });
+    }
+
+    // =========================================================================
+    // 9. MASTER STOCK TABLE, LOGS & CSV EXPORT
+    // =========================================================================
+    function renderMasterStockTable() {
+      const tbody = document.getElementById('master-stock-tbody');
+      if (!tbody) return;
+      const allFlat = getAllVarietiesFlat();
+
+      tbody.innerHTML = allFlat.map(item => {
+        const hasBase = item.baseStock > 0;
+        const alertLevel = hasBase ? Math.ceil(item.baseStock * 0.20) : 0;
+        const pct = hasBase ? Math.round((item.stock / item.baseStock) * 100) : 0;
+        const isLow = isVarietyLowStock(item.stock, item.baseStock);
+
+        return `
+          <tr class="${isLow ? 'bg-rose-50/70' : 'hover:bg-slate-50'}">
+            <td class="px-4 py-2.5 text-xs font-semibold text-slate-500">${escapeHtml(item.category)}</td>
+            <td class="px-4 py-2.5 font-bold text-slate-900">${escapeHtml(item.varietyName)}</td>
+            <td class="px-4 py-2.5 text-right font-extrabold ${isLow ? 'text-rose-600' : 'text-slate-900'}">${item.stock}</td>
+            <td class="px-4 py-2.5 text-center">
+              <input type="number" min="0" value="${item.baseStock}" onchange="updateItemBaseStock('${escapeHtml(item.id)}', this.value)"
+                class="w-20 text-center text-xs font-bold bg-white border border-slate-300 rounded-lg px-2 py-1 focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+            </td>
+            <td class="px-4 py-2.5 text-right text-xs font-semibold text-slate-600">${hasBase ? `&le; ${alertLevel}` : '-'}</td>
+            <td class="px-4 py-2.5 text-center text-xs font-bold ${isLow ? 'text-rose-600' : hasBase ? 'text-emerald-600' : 'text-slate-400'}">${hasBase ? `${pct}%` : '-'}</td>
+            <td class="px-4 py-2.5 text-center">
+              ${!hasBase
+                ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500">No Base Set</span>`
+                : isLow
+                  ? `<span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">LOW (&le;20%)</span>`
+                  : `<span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">OK</span>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function updateItemBaseStock(varietyId, newVal) {
+      const val = toNonNegInt(newVal, 0);
+      const found = findVarietyById(varietyId);
+      if (found) {
+        found.variety.baseStock = val;
+        saveState();
+        refreshAllViews();
+        renderItemsManager();
+        showToast(`Updated Base Stock for ${found.group.name} - ${found.variety.name} to ${val}.`, 'info');
+      }
+    }
+
+    function renderLogsTable() {
+      const filterEl = document.getElementById('log-type-filter');
+      const filter = filterEl ? filterEl.value : 'ALL';
+      const tbody = document.getElementById('logs-tbody');
+      if (!tbody) return;
+      const filtered = filter === 'ALL'
+        ? appState.logs
+        : appState.logs.filter(l => l.type === filter);
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">No transaction records found.</td></tr>`;
+        return;
+      }
+
+      const typeBadges = {
+        COMPANY_IN: '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px] font-bold">Company In</span>',
+        LORRY_LOAD: '<span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[11px] font-bold">Lorry Load</span>',
+        LORRY_UNLOAD: '<span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[11px] font-bold">Lorry Unload</span>',
+        STORE_UNLOAD: '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-bold">Store Unload</span>'
+      };
+
+      tbody.innerHTML = filtered.map(log => {
+        let varBadge = '<span class="text-slate-400">-</span>';
+        if (log.variance !== null && log.variance !== undefined) {
+          const v = Number(log.variance) || 0;
+          if (v === 0) {
+            varBadge = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">0 (OK)</span>';
+          } else if (v < 0) {
+            varBadge = `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-bold">${v} (Short)</span>`;
+          } else {
+            varBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">+${v} (Excess)</span>`;
+          }
+        }
+
+        const timePart = String(log.timestamp || '').split(',')[1] || '';
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2.5 text-xs text-slate-600 whitespace-nowrap">${escapeHtml(log.date)}<br><span class="text-[10px] text-slate-400">${escapeHtml(timePart)}</span></td>
+            <td class="px-3 py-2.5 whitespace-nowrap">${typeBadges[log.type] || escapeHtml(log.type)}</td>
+            <td class="px-3 py-2.5 font-bold text-slate-800 whitespace-nowrap">${escapeHtml(log.ref)}</td>
+            <td class="px-3 py-2.5 font-semibold text-slate-700">${escapeHtml(log.itemName)}</td>
+            <td class="px-3 py-2.5 text-right text-xs text-slate-600 max-w-xs truncate" title="${escapeHtml(log.details)}">${escapeHtml(log.details)}</td>
+            <td class="px-3 py-2.5 text-center whitespace-nowrap">${varBadge}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function downloadCSV(filename, rows) {
+      const csvContent = rows.map(r => r.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportMasterCSV() {
+      const rows = [['Item Name', 'Variety', 'Current Stock', 'Base Stock', '20% Alert Level', 'Status']];
+      getAllVarietiesFlat().forEach(i => {
+        const alertLevel = i.baseStock > 0 ? Math.ceil(i.baseStock * 0.20) : 0;
+        rows.push([i.category, i.varietyName, i.stock, i.baseStock, alertLevel, isVarietyLowStock(i.stock, i.baseStock) ? 'LOW STOCK (<20%)' : 'OK']);
+      });
+      downloadCSV(`storehouse_stock_${new Date().toISOString().split('T')[0]}.csv`, rows);
+      showToast('Storehouse stock CSV downloaded.', 'success');
+    }
+
+    function exportLogsCSV() {
+      const rows = [['Date', 'Timestamp', 'Type', 'Lorry/Ref', 'Summary', 'Details', 'Variance']];
+      appState.logs.forEach(l => {
+        rows.push([l.date, l.timestamp, l.type, l.ref, l.itemName, l.details, l.variance ?? '']);
+      });
+      downloadCSV(`distribution_logs_${new Date().toISOString().split('T')[0]}.csv`, rows);
+      showToast('Transaction logs CSV downloaded.', 'success');
+    }
+
+    // =========================================================================
+    // 10. GOOGLE SHEETS SYNC (APPS SCRIPT WEB APP POST)
+    // =========================================================================
+    function saveGoogleSheetUrl() {
+      const url = document.getElementById('gsheet-url-input').value.trim();
+      appState.googleSheetUrl = url;
+      saveState();
+      updateSyncBadge();
+      if (url) {
+        showToast('Google Sheet Web App URL saved! Syncing stock snapshot...', 'success');
+        syncFullSnapshotToSheet();
+      } else {
+        showToast('Cleared Google Sheet URL. Running in Local Mode.', 'info');
+      }
+    }
+
+    function updateSyncBadge() {
+      const dot = document.getElementById('sync-status-dot');
+      const txt = document.getElementById('sync-status-text');
+      if (!dot || !txt) return;
+      if (appState.googleSheetUrl) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        txt.textContent = 'Google Sheets: Connected';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        txt.textContent = 'Google Sheets: Local Mode';
+      }
+    }
+
+    async function postToGoogleSheet(payload) {
+      if (!appState.googleSheetUrl) return;
+      try {
+        await fetch(appState.googleSheetUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch (err) {
+        console.error('Google Sheets sync error:', err);
+        showToast('Saved locally, but Google Sheet network sync failed.', 'warning');
+      }
+    }
+
+    function syncFullSnapshotToSheet() {
+      if (!appState.googleSheetUrl) {
+        showToast('Please paste your Google Apps Script Web App URL first.', 'warning');
+        return;
+      }
+      postToGoogleSheet({
+        action: 'SYNC_MASTER',
+        masterStock: getAllVarietiesFlat()
+      });
+      showToast('Master Stock snapshot sent to Google Sheet!', 'success');
+    }
+
+    function copyAppsScript() {
+      const codeEl = document.getElementById('apps-script-code');
+      const code = codeEl ? codeEl.innerText : '';
+      if (!code) return;
+      const textarea = document.createElement('textarea');
+      textarea.value = code;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      showToast('Apps Script code copied to clipboard!', 'success');
+    }
+
+    // Boot up cleanly once DOM is ready
+    window.addEventListener('DOMContentLoaded', () => {
+      initApp();
+      switchTab('dashboard');
+    });
+  </script>
+</body>
+</html>
